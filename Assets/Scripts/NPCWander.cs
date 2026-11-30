@@ -1,101 +1,136 @@
 using UnityEngine;
-using UnityEngine.AI;
 
-[RequireComponent(typeof(NavMeshAgent))]
-public class NPCWander : MonoBehaviour
+public class SimpleNPCWalker : MonoBehaviour
 {
-    [Header("Limity chůze a čekání")]
-    public float minWalkTime = 3.0f;   // Minimální doba chůze (v sekundách)
-    public float maxWalkTime = 8.0f;   // Maximální doba chůze (v sekundách)
-    
-    public float minWaitTime = 2.0f;   // Minimální doba stání (v sekundách)
-    public float maxWaitTime = 6.0f;   // Maximální doba stání (v sekundách)
+    [Header("Pohyb")]
+    public float speed = 1.5f;
+    public float turnSpeed = 5f;
+    public float wanderRadius = 25f;
+    public float minWait = 1f;
+    public float maxWait = 4f;
+    public float groundOffset = 0f;
+    public LayerMask groundMask = ~0;
+    public float maxStepHeight = 0.6f;
 
-    [Header("Okruh hledání cíle")]
-    public float wanderRadius = 15.0f; // V jaké vzdálenosti hledá další bod
+    [Header("Animator")]
+    public string speedParam = "Speed";
+    public bool paramIsBool = false;
 
-    private NavMeshAgent agent;
-    private float stateTimer;
-    private bool isWaiting = false;
+    private Vector3 home;
+    private Vector3 target;
+    private float waitTimer;
+    private float stuckTimer;
+    private Animator anim;
+    private bool animParamExists;
+    private int animParamHash;
 
-    private void Awake()
+    void Start()
     {
-        agent = GetComponent<NavMeshAgent>();
+        home = transform.position;
+        anim = GetComponentInChildren<Animator>();
+        CacheAnimParam();
+
+        // vypni Rigidbody, aby se nepral s pohybem
+        Rigidbody rb = GetComponent<Rigidbody>();
+        if (rb != null) rb.isKinematic = true;
+
+        waitTimer = Random.Range(0f, 2f);   // ať nevyrazí všichni naráz
+        PickTarget();
     }
 
-    private void OnEnable()
+    void Update()
     {
-        SetNewDestination();
-    }
-
-    private void Update()
-    {
-        // Kontrola, zda je agent platný a aktivní na NavMeshi
-        if (agent == null || !agent.enabled || !agent.isOnNavMesh)
+        if (waitTimer > 0f)
         {
+            waitTimer -= Time.deltaTime;
+            SetAnim(0f);
             return;
         }
 
-        stateTimer -= Time.deltaTime;
+        Vector3 flatDir = target - transform.position;
+        flatDir.y = 0f;
 
-        // Pokud vypršel časovač aktuálního stavu
-        if (stateTimer <= 0f)
+        if (flatDir.magnitude < 0.6f)
         {
-            if (isWaiting)
+            waitTimer = Random.Range(minWait, maxWait);
+            PickTarget();
+            return;
+        }
+
+        flatDir.Normalize();
+        transform.rotation = Quaternion.Slerp(transform.rotation,
+            Quaternion.LookRotation(flatDir), turnSpeed * Time.deltaTime);
+
+        // jde jen dopředu tam, kam je otočený
+        Vector3 move = transform.forward;
+        move.y = 0f;
+        move.Normalize();
+        Vector3 next = transform.position + move * speed * Time.deltaTime;
+
+        if (TryGround(next, out float groundY) &&
+            Mathf.Abs(groundY - transform.position.y) < maxStepHeight)
+        {
+            next.y = groundY + groundOffset;
+            transform.position = next;
+            SetAnim(speed);
+            stuckTimer = 0f;
+        }
+        else
+        {
+            stuckTimer += Time.deltaTime;
+            SetAnim(0f);
+            if (stuckTimer > 0.3f)
             {
-                // NPC stálo, teď se znova rozchází
-                SetNewDestination();
+                stuckTimer = 0f;
+                PickTarget();
             }
-            else
+        }
+    }
+
+    void PickTarget()
+    {
+        for (int i = 0; i < 15; i++)
+        {
+            Vector2 r = Random.insideUnitCircle.normalized * Random.Range(5f, wanderRadius);
+            Vector3 p = home + new Vector3(r.x, 0f, r.y);
+            if (TryGround(p, out float y) && Mathf.Abs(y - transform.position.y) < 5f)
             {
-                // NPC chodilo, teď zastaví a odpočívá
-                StartWaiting();
+                target = new Vector3(p.x, y, p.z);
+                return;
             }
         }
-        
-        // Pokud NPC chodí, ale dorazí do cíle dříve, než vyprší walkTime, začne stát hned
-        if (!isWaiting && !agent.pathPending && agent.remainingDistance <= agent.stoppingDistance)
+        target = transform.position;
+    }
+
+    bool TryGround(Vector3 pos, out float y)
+    {
+        Vector3 origin = new Vector3(pos.x, transform.position.y + 3f, pos.z);
+        if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 10f, groundMask,
+            QueryTriggerInteraction.Ignore))
         {
-            StartWaiting();
+            y = hit.point.y;
+            return true;
+        }
+        y = 0f;
+        return false;
+    }
+
+    void CacheAnimParam()
+    {
+        animParamExists = false;
+        if (anim == null || anim.runtimeAnimatorController == null) return;
+
+        animParamHash = Animator.StringToHash(speedParam);
+        foreach (var p in anim.parameters)
+        {
+            if (p.nameHash == animParamHash) { animParamExists = true; break; }
         }
     }
 
-    private void SetNewDestination()
+    void SetAnim(float s)
     {
-        isWaiting = false;
-        stateTimer = Random.Range(minWalkTime, maxWalkTime);
-
-        Vector3 newPos = RandomNavSphere(transform.position, wanderRadius, NavMesh.AllAreas);
-        if (newPos != Vector3.zero)
-        {
-            agent.isStopped = false;
-            agent.SetDestination(newPos);
-        }
-    }
-
-    private void StartWaiting()
-    {
-        isWaiting = true;
-        stateTimer = Random.Range(minWaitTime, maxWaitTime);
-
-        if (agent.isOnNavMesh)
-        {
-            agent.isStopped = true; // Zastaví agenta na místě
-            agent.velocity = Vector3.zero;
-        }
-    }
-
-    public static Vector3 RandomNavSphere(Vector3 origin, float dist, int layermask)
-    {
-        Vector3 randDirection = Random.insideUnitSphere * dist;
-        randDirection += origin;
-
-        NavMeshHit navHit;
-        if (NavMesh.SamplePosition(randDirection, out navHit, dist, layermask))
-        {
-            return navHit.position;
-        }
-
-        return Vector3.zero;
+        if (!animParamExists) return;
+        if (paramIsBool) anim.SetBool(animParamHash, s > 0.01f);
+        else anim.SetFloat(animParamHash, s);
     }
 }

@@ -1,49 +1,73 @@
+using System.IO;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 public class MainMenuManager : MonoBehaviour
 {
-    [Header("Panely Canvasù")]
-    public GameObject mainMenuCanvas;    // Canvas / Panel Hlavního Menu
-    public GameObject settingsCanvas;    // Canvas / Panel Nastavení
+    [Header("Panely CanvasÅ¯")]
+    public GameObject mainMenuCanvas;
+    public GameObject settingsCanvas;
+
+    [Header("TlaÄÃ­tko PokraÄovat (nepovinnÃ©)")]
+    [Tooltip("KdyÅ¾ ho pÅ™etÃ¡hneÅ¡ sem, skryje se, pokud neexistuje save.")]
+    public GameObject continueButton;
+
+    [Header("ScÃ©na hry")]
+    [Tooltip("KdyÅ¾ je prÃ¡zdnÃ©, naÄte se dalÅ¡Ã­ scÃ©na v Build Profiles.")]
+    public string gameScene = "nastaveni";
+
+    private static string SavePath =>
+        Path.Combine(Application.persistentDataPath, "Saves", "save1.json");
 
     private void Start()
     {
-        // Pøi naètení scény se ujistíme, e je Hlavní menu vidìt a Nastavení je skryté
+        Time.timeScale = 1f;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+
         if (mainMenuCanvas != null) mainMenuCanvas.SetActive(true);
         if (settingsCanvas != null) settingsCanvas.SetActive(false);
+        if (continueButton != null) continueButton.SetActive(File.Exists(SavePath));
     }
 
-    // Funkce pro tlaèítko "HRÁT"
+    // TlaÄÃ­tko "NOVÃ HRA" (nebo pÅ¯vodnÃ­ "HRÃT"): smaÅ¾e starÃ½ save a zaÄne od nuly
     public void PlayGame()
     {
-        // Naète následující scénu podle poøadí v Build Settings (nebo zadejte název scény napø. SceneManager.LoadScene("SampleScene"))
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex + 1);
+        SaveManager.LoadOnStart = false;
+        if (File.Exists(SavePath)) File.Delete(SavePath);
+        LoadGameScene();
     }
 
-    // Funkce pro tlaèítko "NASTAVENÍ"
+    // TlaÄÃ­tko "POKRAÄŒOVAT": naÄte uloÅ¾enou hru
+    public void ContinueGame()
+    {
+        if (!File.Exists(SavePath)) return;
+        SaveManager.LoadOnStart = true;
+        LoadGameScene();
+    }
+
+    private void LoadGameScene()
+    {
+        if (!string.IsNullOrEmpty(gameScene)) SceneManager.LoadScene(gameScene);
+        else SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex + 1);
+    }
+
     public void OpenSettings()
     {
         if (mainMenuCanvas != null) mainMenuCanvas.SetActive(false);
         if (settingsCanvas != null) settingsCanvas.SetActive(true);
     }
 
-    // Funkce pro tlaèítko "ZPÌT" (v menu nastavení)
     public void CloseSettings()
     {
         if (settingsCanvas != null) settingsCanvas.SetActive(false);
         if (mainMenuCanvas != null) mainMenuCanvas.SetActive(true);
     }
 
-    // Funkce pro tlaèítko "KONEC"
     public void QuitGame()
     {
-        Debug.Log("Hra se ukonèuje...");
-
-        // Ukonèí sestavenou hru (.exe)
+        Debug.Log("Hra se ukonÄuje...");
         Application.Quit();
-
-        // Ukonèí Play Mode, pokud testujete pøímo v Unity Editoru
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
 #endif

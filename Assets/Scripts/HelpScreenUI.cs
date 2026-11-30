@@ -6,15 +6,17 @@ using UnityEngine.InputSystem;
 #endif
 
 /// <summary>
-/// Vytvo¯Ì v levÈm hornÌm rohu n·pis [H] N·povÏda a po stisku H zobrazÌ
-/// p¯ehlednou obrazovku s ovl·d·nÌm a cÌli hry. Vöechny ikony se kreslÌ kÛdem,
-/// takûe nepot¯ebujeö û·dnÈ obr·zky ani assety.
+/// Vytvo≈ô√≠ v lev√©m horn√≠m rohu n√°pis [H] N√°povƒõda a po stisku H zobraz√≠
+/// p≈ôehlednou obrazovku s ovl√°d√°n√≠m a c√≠li hry. V≈°echny ikony se kresl√≠ k√≥dem,
+/// tak≈æe nepot≈ôebuje≈° ≈æ√°dn√© obr√°zky ani assety.
 ///
-/// PouûitÌ: p¯idej skript na libovoln˝ GameObject ve scÈnÏ a spusù hru.
+/// Pou≈æit√≠: p≈ôidej skript na libovoln√Ω GameObject ve sc√©nƒõ a spus≈• hru.
 /// </summary>
 public class HelpScreenUI : MonoBehaviour
 {
-    [Header("Ovl·d·nÌ")]
+    public static bool IsOpen { get; private set; }
+
+    [Header("Ovl√°d√°n√≠")]
 #if ENABLE_INPUT_SYSTEM
     [SerializeField] private Key toggleKey = Key.H;
 #else
@@ -23,12 +25,13 @@ public class HelpScreenUI : MonoBehaviour
     [SerializeField] private bool showOnStart = false;
     [SerializeField] private bool pauseGameWhileOpen = false;
 
-    [Header("VlastnÌ obr·zky (nepovinnÈ, pr·zdnÈ = nakreslen· ikona)")]
-    [SerializeField] private Sprite cookieImage;   // 1. PosbÌrej suöenky
-    [SerializeField] private Sprite swapImage;     // 2. SmÏÚ suöenky s lidmi
-    [SerializeField] private Sprite coinImage;     // 3. Prodej smÏnÏnÈ vÏci
-    [SerializeField] private Sprite upgradeImage;  // 4. Vylepöi postavu
-    [SerializeField] private Sprite mouseImage;    // Interakce kliknutÌm
+    [Header("Vlastn√≠ obr√°zky (nepovinn√©, pr√°zdn√© = nakreslen√° ikona)")]
+    [SerializeField] private Sprite cookieImage;
+    [SerializeField] private Sprite swapImage;
+    [SerializeField] private Sprite coinImage;
+    [SerializeField] private Sprite upgradeImage;
+    [SerializeField] private Sprite mouseImage;
+    [SerializeField] private Sprite busImage;
 
     [Header("Barvy")]
     [SerializeField] private Color dimColor = new Color(0f, 0f, 0f, 0.72f);
@@ -42,15 +45,11 @@ public class HelpScreenUI : MonoBehaviour
 
     private GameObject overlay;
     private Sprite rounded;
-    private Sprite iconCookie, iconSwap, iconCoin, iconUpgrade, iconMouse, iconArrow;
+    private Sprite iconCookie, iconSwap, iconCoin, iconUpgrade, iconMouse, iconArrow, iconBus;
     private bool isOpen;
     private float previousTimeScale = 1f;
 
     private static readonly Color Clear = new Color(0, 0, 0, 0);
-
-    // ------------------------------------------------------------------
-    // éivotnÌ cyklus
-    // ------------------------------------------------------------------
 
     private void Awake()
     {
@@ -76,6 +75,7 @@ public class HelpScreenUI : MonoBehaviour
     private void OnDestroy()
     {
         if (isOpen && pauseGameWhileOpen) Time.timeScale = previousTimeScale;
+        IsOpen = false;
     }
 
     public void Toggle() => SetOpen(!isOpen);
@@ -89,6 +89,7 @@ public class HelpScreenUI : MonoBehaviour
         }
 
         isOpen = open;
+        IsOpen = open;
         if (overlay != null) overlay.SetActive(open);
     }
 
@@ -98,7 +99,6 @@ public class HelpScreenUI : MonoBehaviour
 
     private void Build()
     {
-        // VlastnÌ Canvas, vûdy nad ostatnÌm UI
         var canvasGo = new GameObject("HelpCanvas");
         var canvas = canvasGo.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -113,7 +113,6 @@ public class HelpScreenUI : MonoBehaviour
         BuildHelpScreen(canvasGo.transform);
     }
 
-    // --- Mal˝ n·pis v levÈm hornÌm rohu ---
     private void BuildCornerHint(Transform canvas)
     {
         var pill = NewUI("HelpHint", canvas);
@@ -142,7 +141,6 @@ public class HelpScreenUI : MonoBehaviour
         Keycap(pill.transform, "H", null, 46, 46, 28);
     }
 
-    // --- Cel· obrazovka s n·povÏdou ---
     private void BuildHelpScreen(Transform canvas)
     {
         overlay = NewUI("HelpOverlay", canvas);
@@ -152,7 +150,7 @@ public class HelpScreenUI : MonoBehaviour
         var card = NewUI("Card", overlay.transform);
         var cardRt = card.GetComponent<RectTransform>();
         cardRt.anchorMin = cardRt.anchorMax = cardRt.pivot = new Vector2(0.5f, 0.5f);
-        cardRt.sizeDelta = new Vector2(1240, 780);
+        cardRt.sizeDelta = new Vector2(1240, 900);
         var cardImg = card.AddComponent<Image>();
         cardImg.sprite = rounded;
         cardImg.type = Image.Type.Sliced;
@@ -166,7 +164,6 @@ public class HelpScreenUI : MonoBehaviour
         vlg.childForceExpandWidth = true;
         vlg.childForceExpandHeight = false;
 
-        // HlaviËka
         var header = NewUI("Header", card.transform);
         header.AddComponent<LayoutElement>().preferredHeight = 64;
         var hh = header.AddComponent<HorizontalLayoutGroup>();
@@ -176,7 +173,7 @@ public class HelpScreenUI : MonoBehaviour
         hh.childForceExpandHeight = true;
         hh.spacing = 20;
 
-        var title = Text(header.transform, "N¡POVÃDA", 46, accentColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
+        var title = Text(header.transform, "N√ÅPOVƒöDA", 46, accentColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
         title.characterSpacing = 8;
         title.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
 
@@ -188,15 +185,13 @@ public class HelpScreenUI : MonoBehaviour
         ch.childControlHeight = true;
         ch.childForceExpandWidth = false;
         ch.childForceExpandHeight = false;
-        Text(closeRow.transform, "zav¯Ìt", 26, mutedColor, FontStyles.Normal, TextAlignmentOptions.MidlineRight);
+        Text(closeRow.transform, "zav≈ô√≠t", 26, mutedColor, FontStyles.Normal, TextAlignmentOptions.MidlineRight);
         Keycap(closeRow.transform, "H", null, 46, 46, 28);
 
-        // Zlat· linka
         var divider = NewUI("Divider", card.transform);
         divider.AddComponent<Image>().color = accentColor;
         divider.AddComponent<LayoutElement>().preferredHeight = 3;
 
-        // Dva sloupce
         var columns = NewUI("Columns", card.transform);
         columns.AddComponent<LayoutElement>().flexibleHeight = 1;
         var colLayout = columns.AddComponent<HorizontalLayoutGroup>();
@@ -209,48 +204,56 @@ public class HelpScreenUI : MonoBehaviour
         BuildControlsColumn(columns.transform);
         BuildGoalsColumn(columns.transform);
 
-        // PatiËka
-        var footer = Text(card.transform, "Zav¯eö kl·vesou H nebo Esc", 24, mutedColor,
+        var footer = Text(card.transform, "Zav≈ôe≈° kl√°vesou H nebo Esc", 24, mutedColor,
             FontStyles.Italic, TextAlignmentOptions.Center);
         footer.gameObject.AddComponent<LayoutElement>().preferredHeight = 34;
     }
 
     private void BuildControlsColumn(Transform parent)
     {
-        var col = NewColumn(parent, "OVL¡D¡NÕ");
+        var col = NewColumn(parent, "OVL√ÅD√ÅN√ç");
 
-        var r = ControlRow(col, "Ch˘ze");
+        var r = ControlRow(col, "Ch≈Øze");
         Keycap(r, "W", null, 64, 64, 30);
         Keycap(r, "A", null, 64, 64, 30);
         Keycap(r, "S", null, 64, 64, 30);
         Keycap(r, "D", null, 64, 64, 30);
 
-        r = ControlRow(col, "BÏh");
+        r = ControlRow(col, "Bƒõh");
         Keycap(r, "Shift", null, 138, 64, 26);
 
-        r = ControlRow(col, "KliknutÌm na vÏc s nÌ interagujeö");
+        r = ControlRow(col, "Kliknut√≠m na vƒõc s n√≠ interaguje≈°");
         Icon(r, iconMouse, 68);
 
-        r = ControlRow(col, "Posun v batohu a obchodÏ");
+        r = ControlRow(col, "Posun v batohu a obchodƒõ");
         Keycap(r, "", iconArrow, 64, 64, 30, false);
         Keycap(r, "", iconArrow, 64, 64, 30, true);
 
-        r = ControlRow(col, "Otev¯Ìt batoh");
+        r = ControlRow(col, "Otev≈ô√≠t batoh");
         Keycap(r, "E", null, 64, 64, 30);
+
+        r = ControlRow(col, "Zast√°vka: v√Ωbƒõr c√≠le cesty");
+        Keycap(r, "E", null, 64, 64, 30);
+        Keycap(r, "", iconArrow, 64, 64, 30, false);
+        Keycap(r, "", iconArrow, 64, 64, 30, true);
+
+        r = ControlRow(col, "Pauza / zru≈°it menu");
+        Keycap(r, "Esc", null, 96, 64, 28);
     }
 
     private void BuildGoalsColumn(Transform parent)
     {
-        var col = NewColumn(parent, "CÕL HRY");
+        var col = NewColumn(parent, "C√çL HRY");
 
-        GoalRow(col, iconCookie, 1, "PosbÌrej suöenky");
-        GoalRow(col, iconSwap, 2, "SmÏÚ suöenky s lidmi");
-        GoalRow(col, iconCoin, 3, "Prodej smÏnÏnÈ vÏci");
-        GoalRow(col, iconUpgrade, 4, "Vylepöi postavu");
+        GoalRow(col, iconCookie, 1, "Posb√≠rej su≈°enky");
+        GoalRow(col, iconSwap, 2, "Smƒõ≈à su≈°enky s lidmi");
+        GoalRow(col, iconCoin, 3, "Prodej smƒõnƒõn√© vƒõci");
+        GoalRow(col, iconUpgrade, 4, "Vylep≈°i postavu");
+        GoalRow(col, iconBus, 5, "Dos√°hni lvl 8 a 15 a odemkni dal≈°√≠ ƒç√°sti mƒõsta");
     }
 
     // ------------------------------------------------------------------
-    // StavebnÌ kameny UI
+    // Stavebn√≠ kameny UI
     // ------------------------------------------------------------------
 
     private Transform NewColumn(Transform parent, string heading)
@@ -282,11 +285,10 @@ public class HelpScreenUI : MonoBehaviour
         return col.transform;
     }
 
-    /// <summary>Vytvo¯Ì ¯·dek ovl·d·nÌ a vr·tÌ kontejner, do kterÈho se vkl·dajÌ kl·vesy.</summary>
     private Transform ControlRow(Transform column, string description)
     {
         var row = NewUI("ControlRow", column);
-        row.AddComponent<LayoutElement>().minHeight = 80;
+        row.AddComponent<LayoutElement>().minHeight = 66;
         var hlg = row.AddComponent<HorizontalLayoutGroup>();
         hlg.spacing = 24;
         hlg.childAlignment = TextAnchor.MiddleLeft;
@@ -352,7 +354,6 @@ public class HelpScreenUI : MonoBehaviour
         le.preferredWidth = le.minWidth = w;
         le.preferredHeight = le.minHeight = h;
 
-        // stÌn pod kl·vesou (p˘sobÌ jako v˝öka)
         var shadow = NewUI("Shadow", root.transform);
         var srt = shadow.GetComponent<RectTransform>();
         Stretch(srt);
@@ -422,7 +423,7 @@ public class HelpScreenUI : MonoBehaviour
     }
 
     // ------------------------------------------------------------------
-    // Ikony kreslenÈ kÛdem (û·dnÈ externÌ obr·zky)
+    // Ikony kreslen√© k√≥dem
     // ------------------------------------------------------------------
 
     private void CreateIcons()
@@ -432,10 +433,9 @@ public class HelpScreenUI : MonoBehaviour
         iconCoin = coinImage != null ? coinImage : MakeIcon(128, CoinShader);
         iconUpgrade = upgradeImage != null ? upgradeImage : MakeIcon(128, UpgradeShader);
         iconMouse = mouseImage != null ? mouseImage : MakeIcon(128, MouseShader);
+        iconBus = busImage != null ? busImage : MakeIcon(128, BusShader);
         iconArrow = MakeIcon(128, ArrowShader);
     }
-
-    // Sou¯adnice x,y jsou v rozsahu -1..1, y roste nahoru. VracÌ barvu (alfa 0 = pr˘hlednÈ).
 
     private static readonly Vector2[] Chips =
     {
@@ -454,11 +454,9 @@ public class HelpScreenUI : MonoBehaviour
 
     private static Color SwapShader(float x, float y)
     {
-        // hornÌ öipka doprava
         if (InBox(x, y, -0.225f, 0.40f, 0.475f, 0.10f) ||
             InTri(x, y, 0.25f, 0.70f, 0.25f, 0.10f, 0.82f, 0.40f))
             return new Color(0.45f, 0.78f, 1f, 1f);
-        // spodnÌ öipka doleva
         if (InBox(x, y, 0.225f, -0.40f, 0.475f, 0.10f) ||
             InTri(x, y, -0.25f, -0.10f, -0.25f, -0.70f, -0.82f, -0.40f))
             return new Color(0.95f, 0.72f, 0.29f, 1f);
@@ -510,7 +508,16 @@ public class HelpScreenUI : MonoBehaviour
         return Clear;
     }
 
-    // --- tvary ---
+    private static Color BusShader(float x, float y)
+    {
+        if (InCircle(x, y, -0.5f, -0.45f, 0.18f) || InCircle(x, y, 0.5f, -0.45f, 0.18f))
+            return new Color(0.15f, 0.15f, 0.18f, 1f);
+        if (InBox(x, y, -0.55f, 0.15f, 0.14f, 0.14f) || InBox(x, y, -0.2f, 0.15f, 0.14f, 0.14f) ||
+            InBox(x, y, 0.15f, 0.15f, 0.14f, 0.14f) || InBox(x, y, 0.6f, 0.12f, 0.12f, 0.17f))
+            return new Color(0.45f, 0.75f, 0.95f, 1f);
+        if (InBox(x, y, 0f, -0.05f, 0.85f, 0.45f)) return new Color(0.98f, 0.77f, 0.25f, 1f);
+        return Clear;
+    }
 
     private static bool InCircle(float x, float y, float cx, float cy, float r)
         => (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r;
@@ -539,7 +546,6 @@ public class HelpScreenUI : MonoBehaviour
         return Mathf.Sqrt(dx * dx + dy * dy);
     }
 
-    /// <summary>Vyrenderuje ikonu z funkce (3◊3 supersampling pro hladkÈ okraje).</summary>
     private static Sprite MakeIcon(int size, System.Func<float, float, Color> shader)
     {
         var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
