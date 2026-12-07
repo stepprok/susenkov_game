@@ -30,7 +30,6 @@ public class MainMenuManager : MonoBehaviour
         if (continueButton != null) continueButton.SetActive(File.Exists(SavePath));
     }
 
-    // Tlačítko "NOVÁ HRA" (nebo původní "HRÁT"): smaže starý save a začne od nuly
     public void PlayGame()
     {
         SaveManager.LoadOnStart = false;
@@ -38,7 +37,6 @@ public class MainMenuManager : MonoBehaviour
         LoadGameScene();
     }
 
-    // Tlačítko "POKRAČOVAT": načte uloženou hru
     public void ContinueGame()
     {
         if (!File.Exists(SavePath)) return;
@@ -48,18 +46,26 @@ public class MainMenuManager : MonoBehaviour
 
     private void LoadGameScene()
     {
-        if (!string.IsNullOrEmpty(gameScene)) SceneManager.LoadScene(gameScene);
-        else SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex + 1);
+        if (!string.IsNullOrEmpty(gameScene)) LoadingScreen.Load(gameScene);
+        else LoadingScreen.Load(SceneManager.GetActiveScene().buildIndex + 1);
     }
 
     public void OpenSettings()
     {
+        if (SettingsManager.Instance != null)
+        {
+            SettingsManager.Instance.mainMenuCanvas = mainMenuCanvas;
+            SettingsManager.Instance.settingsCanvas = settingsCanvas;
+            SettingsManager.Instance.Open();
+            return;
+        }
         if (mainMenuCanvas != null) mainMenuCanvas.SetActive(false);
         if (settingsCanvas != null) settingsCanvas.SetActive(true);
     }
 
     public void CloseSettings()
     {
+        if (SettingsManager.Instance != null) { SettingsManager.Instance.Close(); return; }
         if (settingsCanvas != null) settingsCanvas.SetActive(false);
         if (mainMenuCanvas != null) mainMenuCanvas.SetActive(true);
     }

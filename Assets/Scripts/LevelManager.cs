@@ -6,19 +6,19 @@ public class LevelManager : MonoBehaviour
     public static LevelManager Instance;
 
     [Header("UI Elementy")]
-    public TextMeshProUGUI levelText; // Optional old text. The new HUD doesn't need it - you can leave it empty.
+    public TextMeshProUGUI levelText;
 
     [Header("Nastavení levelu")]
     public int currentLevel = 1;
-    public int upgradesPerLevel = 1; // Kolik zakoupených upgradù posune hráèe o 1 level
+    public int upgradesPerLevel = 1;
 
     [Header("HUD - název a dokonèení úrovnì")]
     public string levelName = "Tutoriál";
-    public int upgradesToComplete = 10; // Kolik upgradù = 100 % dokonèení
+    public int upgradesToComplete = 10;
 
     private int totalUpgradesBought = 0;
 
-    /// <summary>0..1 completion used by the HUD progress bar.</summary>
+    public int TotalUpgradesBought => totalUpgradesBought;
     public float CompletionPercent => Mathf.Clamp01(totalUpgradesBought / (float)Mathf.Max(1, upgradesToComplete));
 
     private void Awake()
@@ -32,17 +32,25 @@ public class LevelManager : MonoBehaviour
         UpdateLevelUI();
     }
 
-    // Volá se pokaždé, když hráè úspìšnì koupí jakýkoliv upgrade
     public void AddUpgradeProgress()
     {
         totalUpgradesBought++;
-
-        // Výpoèet levelu podle celkového poètu koupených upgradù
-        currentLevel = 1 + (totalUpgradesBought / upgradesPerLevel);
-
+        RecalculateLevel();
         UpdateLevelUI();
-
         Debug.Log($"Level zvýšen! Celkem upgradù: {totalUpgradesBought}, Aktuální Level: {currentLevel}");
+    }
+
+    /// <summary>Používá SaveManager po naètení hry.</summary>
+    public void SetProgress(int upgradesBought)
+    {
+        totalUpgradesBought = Mathf.Max(0, upgradesBought);
+        RecalculateLevel();
+        UpdateLevelUI();
+    }
+
+    private void RecalculateLevel()
+    {
+        currentLevel = 1 + (totalUpgradesBought / Mathf.Max(1, upgradesPerLevel));
     }
 
     private void UpdateLevelUI()

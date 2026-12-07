@@ -17,18 +17,21 @@ public class NPCSpawner : MonoBehaviour
     [Header("Nastavení Spawneru")]
     public GameObject[] npcPrefabs;
 
-    [Header("Hráč a vzdálenosti")]
+    [Header("Hráč a kruh kolem něj")]
     public Transform player;              // když prázdné, najde se podle tagu Player
-    public float minSpawnDistance = 25f;  // blíž než tohle se nespawnuje (ať nevidíš poof)
-    public float maxSpawnDistance = 80f;  // dál než tohle se nespawnuje
-    public float despawnDistance = 110f;  // dál než tohle se NPC maže (má být > maxSpawnDistance)
+    [Tooltip("Blíž než tohle se nespawnuje (ať nevidíš poof).")]
+    public float minSpawnDistance = 25f;
+    [Tooltip("Vnější poloměr kruhu, ve kterém se NPC spawnují.")]
+    public float maxSpawnDistance = 75f;
+    [Tooltip("Dál než tohle se NPC maže (má být > maxSpawnDistance). Doporučeno 80.")]
+    public float despawnDistance = 80f;
     public bool avoidSpawnInView = true;  // nespawnovat přímo před kamerou
 
     [Header("Raycast na zem")]
-    public float rayStartHeight = 100f;   // výška nad hráčem, odkud se střílí dolů
+    public float rayStartHeight = 100f;
     public float rayLength = 300f;
     public LayerMask groundMask = ~0;
-    public float maxHeightDiff = 15f;     // zem nesmí být o moc výš/níž než hráč (ochrana proti střechám)
+    public float maxHeightDiff = 15f;     // ochrana proti střechám
 
     [HideInInspector]
     public int maxNPCs = 50;
@@ -48,6 +51,9 @@ public class NPCSpawner : MonoBehaviour
             Debug.LogError("NPCSpawner: nenašel jsem hráče! Přetáhni ho do pole Player nebo mu dej tag Player.");
 
         cam = Camera.main;
+
+        // despawn musí být dál než spawn, jinak by se NPC hned mazala
+        if (despawnDistance <= maxSpawnDistance) despawnDistance = maxSpawnDistance + 5f;
 
         UpdateLimitByQualityLevel(QualitySettings.GetQualityLevel());
         InvokeRepeating(nameof(TriggerSpawnRoutine), 0.5f, checkInterval);
@@ -82,8 +88,6 @@ public class NPCSpawner : MonoBehaviour
         if (player == null) return;
 
         activeNPCs.RemoveAll(npc => npc == null);
-
-        // smaž NPC, která jsou moc daleko (render distance)
         DespawnFarNPCs();
 
         if (activeNPCs.Count < maxNPCs && !isSpawning)
@@ -139,11 +143,7 @@ public class NPCSpawner : MonoBehaviour
                 }
             }
 
-            if (failedTries > 60)
-            {
-                // nic vhodného v okolí, zkusíme znovu při další kontrole
-                break;
-            }
+            if (failedTries > 60) break; // zkusíme znovu při další kontrole
 
             yield return null;
         }
@@ -156,9 +156,11 @@ public class NPCSpawner : MonoBehaviour
         result = Vector3.zero;
         Vector3 pp = player.position;
 
-        // náhodný bod v kruhu mezi min a max vzdáleností od hráče
+        // rovnoměrné rozložení po ploše mezikruží (sqrt)
+        float minSq = minSpawnDistance * minSpawnDistance;
+        float maxSq = maxSpawnDistance * maxSpawnDistance;
+        float dist = Mathf.Sqrt(Random.Range(minSq, maxSq));
         float angle = Random.Range(0f, Mathf.PI * 2f);
-        float dist = Random.Range(minSpawnDistance, maxSpawnDistance);
         float x = pp.x + Mathf.Cos(angle) * dist;
         float z = pp.z + Mathf.Sin(angle) * dist;
 
@@ -168,11 +170,9 @@ public class NPCSpawner : MonoBehaviour
             QueryTriggerInteraction.Ignore))
             return false;
 
-        // ochrana proti střechám / propastem
         if (Mathf.Abs(hit.point.y - pp.y) > maxHeightDiff)
             return false;
 
-        // nespawnovat přímo v záběru kamery
         if (avoidSpawnInView && cam != null)
         {
             Vector3 vp = cam.WorldToViewportPoint(hit.point + Vector3.up);

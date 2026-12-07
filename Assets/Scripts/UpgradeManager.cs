@@ -1,7 +1,27 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using TMPro;
 using UnityEngine.InputSystem;
+
+public enum UpgradeId { Backpack, FastHands, BigHands, Stamina, Vacuum, Flashlight, Battery }
+
+[Serializable]
+public class UpgradeDef
+{
+    public UpgradeId id;
+    public string displayName;
+    public float baseCost;
+    public float costMultiplier = 1f;
+    public int maxLevel;          // 0 = neomezeně
+    public bool consumable;       // nepočítá se do levelu hráče (baterie)
+
+    public UpgradeDef(UpgradeId id, string name, float cost, float mult, int max, bool consumable = false)
+    {
+        this.id = id; displayName = name; baseCost = cost; costMultiplier = mult;
+        maxLevel = max; this.consumable = consumable;
+    }
+}
 
 public class UpgradeManager : MonoBehaviour
 {
@@ -11,24 +31,98 @@ public class UpgradeManager : MonoBehaviour
     public GameObject upgradeUI;
     public TextMeshProUGUI upgradeText;
 
-    [Header("Nastavení Vylepšení Batohu")]
-    public float baseInventoryCost = 2.0f;       // Výchozí cena prvního vylepšení ($2)
-    public int slotsPerUpgrade = 20;             // Kolik slotů se přidá za nákup
-    public float costMultiplier = 2.0f;          // Násobitel ceny pro další úroveň ($2 -> $4 -> $8...)
+    [Header("Vylepšení (pořadí = pořadí v menu)")]
+    public List<UpgradeDef> upgrades = new List<UpgradeDef>
+    {
+        new UpgradeDef(UpgradeId.Backpack,   "Rozšíření batohu", 2f,   2f,   0),
+        new UpgradeDef(UpgradeId.FastHands,  "Rychlé ruce",      5f,   2f,   5),
+        new UpgradeDef(UpgradeId.BigHands,   "Větší ruce",       10f,  2.2f, 5),
+        new UpgradeDef(UpgradeId.Stamina,    "Výdrž",            8f,   1.8f, 10),
+        new UpgradeDef(UpgradeId.Vacuum,     "Vysavač na sušenky", 500f, 1f, 1),
+        new UpgradeDef(UpgradeId.Flashlight, "Svítilna",         50f,  1f,   1),
+        new UpgradeDef(UpgradeId.Battery,    "Baterie",          10f,  1f,   0, true),
+    };
 
-    private int inventoryUpgradeLevel = 0;
-    private bool isUpgradeMenuOpen = false;
-    private int selectedIndex = 0;
+    [Header("Efekty")]
+    public int slotsPerUpgrade = 20;
+    public float pickupCooldownBase = 1.0f;   // pauza mezi sebráním na levelu 0
+    public float pickupCooldownStep = 0.15f;  // o kolik ji zkrátí každý level Rychlých rukou
+    public float pickupCooldownMin = 0.1f;
+    public float staminaPerLevel = 25f;       // +max výdrže za level
 
-    // --- NOVÉ: pro UpgradeUI ---
-    /// <summary>Kolik vylepšení batohu už hráč koupil.</summary>
-    public int InventoryUpgradeLevel => inventoryUpgradeLevel;
-    /// <summary>Vyvolá se po úspěšném nákupu.</summary>
-    public event System.Action OnUpgradePurchased;
-    /// <summary>Vyvolá se, když hráč nemá dost peněz.</summary>
-    public event System.Action OnPurchaseFailed;
-    // ---------------------------
+    private readonly int[] levels = new int[Enum.GetValues(typeof(UpgradeId)).Length];
+    private bool isUpgradeMenuOpen;
+    private float baseStamina = 100f;
 
+    public IReadOnlyList<UpgradeDef> Defs => upgrades;
+    public int SelectedIndex { get; private set; }
+    /// <summary>Zvýší se při každé změně, UpgradeUI podle toho překresluje.</summary>
+    public int Version { get; private set; }
+    public string LastFailReason { get; private set; } = "";
+
+    public event Action OnUpgradePurchased;
+    public event Action OnPurchaseFailed;
+
+    // ---- čtení stavu ----
+    public int GetLevel(UpgradeId id) => levels[(int)id];
+    public int InventoryUpgradeLevel => GetLevel(UpgradeId.Backpack);
+    public bool HasVacuum => GetLevel(UpgradeId.Vacuum) > 0;
+    public bool HasFlashlight => GetLevel(UpgradeId.Flashlight) > 0;
+    public float PickupCooldown => Mathf.Max(pickupCooldownMin, pickupCooldownBase - pickupCooldownStep * GetLevel(UpgradeId.FastHands));
+    public int PickupCount => 1 + GetLevel(UpgradeId.BigHands);
+
+    /// <summary>Počet koupených upgradů (bez baterií) – pro kolečko levelu.</summary>
+    public int TotalPurchased
+    {
+        get { int s = 0; foreach (var d in upgrades) if (!d.consumable) s += levels[(int)d.id]; return s; }
+    }
+
+    public bool IsMaxed(int i) { var d = upgrades[i]; return d.maxLevel > 0 && levels[(int)d.id] >= d.maxLevel; }
+    public bool IsUnlocked(int i) => upgrades[i].id != UpgradeId.Battery || HasFlashlight;
+    public float GetCost(int i) { var d = upgrades[i]; return d.baseCost * Mathf.Pow(d.costMultiplier, levels[(int)d.id]); }
+    public float GetCurrentUpgradeCost() => GetCost(IndexOf(UpgradeId.Backpack));
+
+    public bool CanBuy(int i)
+    {
+        var inv = InventoryManager.Instance;
+        return inv != null && !IsMaxed(i) && IsUnlocked(i) && inv.money >= GetCost(i);
+    }
+
+    private int IndexOf(UpgradeId id)
+    {
+        for (int i = 0; i < upgrades.Count; i++) if (upgrades[i].id == id) return i;
+        return 0;
+    }
+
+    public string GetDescription(int i)
+    {
+        var inv = InventoryManager.Instance;
+        int lvl = levels[(int)upgrades[i].id];
+        switch (upgrades[i].id)
+        {
+            case UpgradeId.Backpack:
+                int cap = inv != null ? inv.capacity : 0;
+                return $"Kapacita {cap} → {cap + slotsPerUpgrade} slotů";
+            case UpgradeId.FastHands:
+                return IsMaxed(i) ? $"Pauza mezi sběry {PickupCooldown:F2} s (max)"
+                    : $"Pauza mezi sběry {PickupCooldown:F2} s → {Mathf.Max(pickupCooldownMin, pickupCooldownBase - pickupCooldownStep * (lvl + 1)):F2} s";
+            case UpgradeId.BigHands:
+                return $"Sebereš najednou {PickupCount} → {PickupCount + 1} sušenek";
+            case UpgradeId.Stamina:
+                return $"Max. výdrž {baseStamina + staminaPerLevel * lvl:F0} → {baseStamina + staminaPerLevel * (lvl + 1):F0}";
+            case UpgradeId.Vacuum:
+                return "[V] vzít do ruky, drž LMB a vysávej";
+            case UpgradeId.Flashlight:
+                return "[T] zapnout/vypnout, obsahuje 1 baterii";
+            case UpgradeId.Battery:
+                int spare = FlashlightController.Instance != null ? FlashlightController.Instance.SpareBatteries : 0;
+                return HasFlashlight ? $"Zásoba {spare} ks, jedna svítí {(FlashlightController.Instance != null ? FlashlightController.Instance.batterySeconds : 0):F0} s"
+                                     : "Nejdřív kup svítilnu";
+        }
+        return "";
+    }
+
+    // ---- životní cyklus ----
     private void Awake()
     {
         if (Instance == null) Instance = this;
@@ -38,120 +132,137 @@ public class UpgradeManager : MonoBehaviour
     private void Start()
     {
         if (upgradeUI != null) upgradeUI.SetActive(false);
+
+        if (StaminaSystem.Instance != null) baseStamina = StaminaSystem.Instance.maxStamina;
+
+        // přidá vysavač a svítilnu na hráče, pokud tam ještě nejsou
+        var p = GameObject.FindGameObjectWithTag("Player");
+        GameObject host = p != null ? p : gameObject;
+        if (FlashlightController.Instance == null) host.AddComponent<FlashlightController>();
+        if (CookieVacuum.Instance == null) host.AddComponent<CookieVacuum>();
+
+        ApplyEffects(false);
     }
 
     private void Update()
     {
         if (Keyboard.current == null) return;
 
-        // Otevření / zavření menu vylepšení klávesou U nebo ESC
-        if (Keyboard.current.uKey.wasPressedThisFrame)
-        {
-            ToggleUpgradeMenu();
-        }
-        else if (isUpgradeMenuOpen && Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
-            CloseUpgradeMenu();
-        }
+        if (Keyboard.current.uKey.wasPressedThisFrame) ToggleUpgradeMenu();
+        else if (isUpgradeMenuOpen && Keyboard.current.escapeKey.wasPressedThisFrame) CloseUpgradeMenu();
 
         if (!isUpgradeMenuOpen) return;
 
-        // Navigace v menu (příprava pro více vylepšení do budoucna)
-        if (Keyboard.current.downArrowKey.wasPressedThisFrame || Keyboard.current.upArrowKey.wasPressedThisFrame)
-        {
-            selectedIndex = 0; // Zatím 1 položka
-            UpdateUI();
-        }
+        if (Keyboard.current.downArrowKey.wasPressedThisFrame) Select((SelectedIndex + 1) % upgrades.Count);
+        else if (Keyboard.current.upArrowKey.wasPressedThisFrame) Select((SelectedIndex - 1 + upgrades.Count) % upgrades.Count);
 
-        // Potvrzení nákupu stisknutím Enter
-        if (Keyboard.current.enterKey.wasPressedThisFrame)
-        {
-            BuyInventoryUpgrade();
-        }
+        if (Keyboard.current.enterKey.wasPressedThisFrame) BuySelected();
+    }
+
+    public void Select(int i)
+    {
+        SelectedIndex = Mathf.Clamp(i, 0, upgrades.Count - 1);
+        Version++;
+        UpdateUI();
     }
 
     public void ToggleUpgradeMenu()
     {
         isUpgradeMenuOpen = !isUpgradeMenuOpen;
-
         if (upgradeUI != null) upgradeUI.SetActive(isUpgradeMenuOpen);
-
         Cursor.lockState = isUpgradeMenuOpen ? CursorLockMode.None : CursorLockMode.Locked;
         Cursor.visible = isUpgradeMenuOpen;
-
-        if (isUpgradeMenuOpen)
-        {
-            UpdateUI();
-        }
+        if (isUpgradeMenuOpen) { Version++; UpdateUI(); }
     }
 
     public void CloseUpgradeMenu()
     {
         isUpgradeMenuOpen = false;
         if (upgradeUI != null) upgradeUI.SetActive(false);
-
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
     }
 
-    public float GetCurrentUpgradeCost()
+    // ---- nákup ----
+    public void BuySelected() => Buy(SelectedIndex);
+    public void BuyInventoryUpgrade() => Buy(IndexOf(UpgradeId.Backpack)); // zpětná kompatibilita
+
+    public bool Buy(int i)
     {
-        // Výpočet ceny podle úrovně ($2, $4, $8, $16...)
-        return baseInventoryCost * Mathf.Pow(costMultiplier, inventoryUpgradeLevel);
+        var inv = InventoryManager.Instance;
+        if (inv == null || i < 0 || i >= upgrades.Count) return false;
+
+        var d = upgrades[i];
+        if (IsMaxed(i)) return Fail("Už máš koupeno");
+        if (!IsUnlocked(i)) return Fail("Nejdřív kup svítilnu");
+        if (!inv.SpendMoney(GetCost(i))) return Fail("Nemáš dost peněz");
+
+        if (!d.consumable) levels[(int)d.id]++;
+
+        switch (d.id)
+        {
+            case UpgradeId.Backpack: inv.capacity += slotsPerUpgrade; break;
+            case UpgradeId.Stamina: ApplyEffects(true); break;
+            case UpgradeId.Flashlight:
+            case UpgradeId.Battery:
+                if (FlashlightController.Instance != null) FlashlightController.Instance.AddBattery();
+                break;
+        }
+
+        if (!d.consumable && LevelManager.Instance != null) LevelManager.Instance.AddUpgradeProgress();
+
+        Version++;
+        inv.UpdateUI();
+        UpdateUI();
+        OnUpgradePurchased?.Invoke();
+        return true;
     }
 
-    // ZMĚNA: nyní public, aby šlo koupit i kliknutím na tlačítko v UI
-    public void BuyInventoryUpgrade()
+    private bool Fail(string reason)
     {
-        if (InventoryManager.Instance == null) return;
+        LastFailReason = reason;
+        OnPurchaseFailed?.Invoke();
+        return false;
+    }
 
-        float currentCost = GetCurrentUpgradeCost();
+    private void ApplyEffects(bool bonusNow)
+    {
+        var st = StaminaSystem.Instance;
+        if (st == null) return;
+        st.maxStamina = baseStamina + staminaPerLevel * GetLevel(UpgradeId.Stamina);
+        if (bonusNow) st.AddStamina(staminaPerLevel);
+    }
 
-        if (InventoryManager.Instance.SpendMoney(currentCost))
-        {
-            InventoryManager.Instance.capacity += slotsPerUpgrade;
-            inventoryUpgradeLevel++;
+    // ---- ukládání ----
+    public int[] GetLevelsCopy() => (int[])levels.Clone();
 
-            // --- TADY PŘIDÁME AKTUALIZACI LEVELU ---
-            if (LevelManager.Instance != null)
-            {
-                LevelManager.Instance.AddUpgradeProgress();
-            }
-            // ----------------------------------------
-
-            Debug.Log($"Vylepšeno! Nová kapacita: {InventoryManager.Instance.capacity}");
-
-            InventoryManager.Instance.UpdateUI();
-            OnUpgradePurchased?.Invoke();
-        }
+    /// <summary>Používá SaveManager. legacyBackpack = starý save, který znal jen upgrade batohu.</summary>
+    public void SetLevels(int[] src, int legacyBackpack)
+    {
+        Array.Clear(levels, 0, levels.Length);
+        if (src != null && src.Length > 0)
+            for (int i = 0; i < levels.Length && i < src.Length; i++) levels[i] = Mathf.Max(0, src[i]);
         else
-        {
-            OnPurchaseFailed?.Invoke();
-        }
+            levels[(int)UpgradeId.Backpack] = Mathf.Max(0, legacyBackpack);
+
+        ApplyEffects(false);
+        Version++;
+        UpdateUI();
     }
 
     private void UpdateUI()
     {
         if (upgradeText == null || InventoryManager.Instance == null) return;
-
-        float currentCost = GetCurrentUpgradeCost();
-        float playerMoney = InventoryManager.Instance.money;
-        int currentCapacity = InventoryManager.Instance.capacity;
-
-        bool canAfford = playerMoney >= currentCost;
-        string priceColorHex = canAfford ? "#00FF00" : "#FF5555"; // Zelená pokud máš dost $, červená pokud ne
-
-        upgradeText.text = $"<b>--- VYLEPŠENÍ (UPGRADES) ---</b>\n" +
-                           $"Moje peníze: <b>{playerMoney:F2} $</b>\n\n";
-
-        // Zvýrazněná položka pro vylepšení batohu
-        if (selectedIndex == 0)
+        var sb = new System.Text.StringBuilder();
+        sb.Append("<b>--- VYLEPŠENÍ ---</b>\n");
+        sb.Append($"Moje peníze: <b>{InventoryManager.Instance.money:F2} $</b>\n\n");
+        for (int i = 0; i < upgrades.Count; i++)
         {
-            upgradeText.text += $"<color=yellow>> <b>Rozšíření batohu (+{slotsPerUpgrade} slotů)</b> </color>\n" +
-                                $"  Aktuální kapacita: {currentCapacity} slotů\n" +
-                                $"  Cena: <color={priceColorHex}>{currentCost:F2} $</color> <\n";
+            string price = IsMaxed(i) ? "KOUPENO" : $"{GetCost(i):F2} $";
+            string line = $"{upgrades[i].displayName} - {price}\n   {GetDescription(i)}";
+            sb.Append(i == SelectedIndex ? $"<color=yellow>> {line}</color>\n" : $"  {line}\n");
         }
-
-        upgradeText.text += "\n<size=80%><i>[ENTER] Koupit vylepšení  |  [U / ESC] Zavřít</i></size>";
+        sb.Append("\n<size=80%><i>[↑/↓] vybrat  [ENTER] koupit  [U / ESC] zavřít</i></size>");
+        upgradeText.text = sb.ToString();
     }
 }

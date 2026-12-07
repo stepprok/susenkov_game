@@ -1,140 +1,543 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
-using UnityEngine;
-using UnityEngine.UI;
 using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 public class SettingsManager : MonoBehaviour
 {
+    public static SettingsManager Instance;
+
     [Header("Panely")]
+    [Tooltip("Starý settings canvas. Zùstane zapnutý kvùli pozadí, ovládací prvky na nìm se schovají.")]
     public GameObject settingsCanvas;
     public GameObject mainMenuCanvas;
 
-    [Header("UI Elementy")]
-    public TMP_Dropdown qualityDropdown;
-    public TMP_Dropdown resolutionDropdown;
-    public Toggle fullscreenToggle;
+    [Header("Barvy")]
+    [SerializeField] private Color dimColor = new Color(0f, 0f, 0f, 0.78f);
+    [SerializeField] private Color cardColor = new Color32(0x1B, 0x1D, 0x2A, 248);
+    [SerializeField] private Color columnColor = new Color32(0x24, 0x27, 0x3B, 255);
+    [SerializeField] private Color rowColor = new Color32(0x2E, 0x32, 0x50, 255);
+    [SerializeField] private Color arrowColor = new Color32(0x3C, 0x41, 0x66, 255);
+    [SerializeField] private Color accentColor = new Color32(0xF2, 0xB8, 0x4B, 255);
+    [SerializeField] private Color textColor = new Color32(0xE6, 0xE8, 0xF0, 255);
+    [SerializeField] private Color mutedColor = new Color32(0x8D, 0x92, 0xAA, 255);
+    [SerializeField] private Color darkText = new Color32(0x1B, 0x1D, 0x2A, 255);
 
-    [Header("Reference na Spawner")]
-    public NPCSpawner npcSpawner; // Pøetáhnìte sem váš NPCSpawner v Inspectoru
+    // ------------------------------------------------------------------
+    // Data nastavení (statická, aby šla aplikovat i ve høe bez tohoto objektu)
+    // ------------------------------------------------------------------
 
-    private List<Resolution> filteredResolutions = new List<Resolution>();
-
-    private void Start()
+    private class Opt
     {
-        SetupResolutions();
-        SetupQuality();
-
-        if (fullscreenToggle != null)
-        {
-            fullscreenToggle.isOn = Screen.fullScreen;
-            fullscreenToggle.onValueChanged.AddListener(SetFullscreen);
-        }
+        public string id, label;
+        public int group;
+        public string[] names;
+        public float[] vals;   // skuteèné hodnoty (když null, používá se index)
+        public int[] preset;   // index pro každou pøedvolbu 0..4 (null = nepatøí do pøedvoleb)
+        public Opt(string id, string label, int group, string[] names, float[] vals, int[] preset)
+        { this.id = id; this.label = label; this.group = group; this.names = names; this.vals = vals; this.preset = preset; }
     }
 
-    private void SetupResolutions()
+    private static readonly string[] PresetNames = { "Very Low", "Low", "Medium", "High", "Ultra High", "Vlastní" };
+    private const int CustomPreset = 5;
+    private const int DefaultPreset = 3;
+
+    private static List<Opt> opts;
+    private static int[] cur;
+    private static readonly Dictionary<string, int> idx = new Dictionary<string, int>();
+    private static readonly List<Vector2Int> resList = new List<Vector2Int>();
+
+    private static void EnsureLoaded()
     {
-        if (resolutionDropdown == null) return;
+        if (opts != null) return;
 
-        Resolution[] resolutions = Screen.resolutions;
-        filteredResolutions.Clear();
-        resolutionDropdown.ClearOptions();
+        var list = new List<Opt>();
 
-        List<string> options = new List<string>();
-        int currentResolutionIndex = 0;
+        // --- Obecné (group 0) ---
+        list.Add(new Opt("preset", "Pøedvolba", 0, PresetNames, null, null));
 
-        for (int i = 0; i < resolutions.Length; i++)
+        resList.Clear();
+        var resNames = new List<string>();
+        foreach (var r in Screen.resolutions)
         {
-            string option = resolutions[i].width + " x " + resolutions[i].height;
+            var v = new Vector2Int(r.width, r.height);
+            if (!resList.Contains(v)) { resList.Add(v); resNames.Add(v.x + " x " + v.y); }
+        }
+        if (resList.Count == 0)
+        {
+            resList.Add(new Vector2Int(Screen.width, Screen.height));
+            resNames.Add(Screen.width + " x " + Screen.height);
+        }
+        list.Add(new Opt("res", "Rozlišení", 0, resNames.ToArray(), null, null));
+        list.Add(new Opt("full", "Režim", 0, new[] { "Okno", "Celá obrazovka" }, null, null));
+        list.Add(new Opt("vsync", "VSync", 0, new[] { "Vypnuto", "Zapnuto" }, null, new[] { 0, 0, 1, 1, 1 }));
+        list.Add(new Opt("fps", "Limit FPS", 0, new[] { "30", "60", "90", "120", "144", "Bez limitu" },
+            new float[] { 30, 60, 90, 120, 144, -1 }, new[] { 1, 1, 2, 3, 5 }));
 
-            if (!options.Contains(option))
+        var volNames = new string[11]; var volVals = new float[11];
+        for (int i = 0; i <= 10; i++) { volNames[i] = (i * 10) + " %"; volVals[i] = i / 10f; }
+        list.Add(new Opt("vol", "Hlasitost", 0, volNames, volVals, null));
+
+        // --- Grafika (group 1) ---
+        list.Add(new Opt("shDist", "Vzdálenost stínù", 1, new[] { "Vypnuto", "25 m", "50 m", "100 m", "150 m" },
+            new float[] { 0, 25, 50, 100, 150 }, new[] { 0, 1, 2, 3, 4 }));
+        list.Add(new Opt("shRes", "Kvalita stínù", 1, new[] { "Nízká", "Støední", "Vysoká", "Velmi vysoká" },
+            null, new[] { 0, 0, 1, 2, 3 }));
+        list.Add(new Opt("aa", "Vyhlazování hran", 1, new[] { "Vypnuto", "2x", "4x", "8x" },
+            new float[] { 0, 2, 4, 8 }, new[] { 0, 0, 1, 2, 3 }));
+        list.Add(new Opt("tex", "Kvalita textur", 1, new[] { "Plná", "1/2", "1/4", "1/8" },
+            null, new[] { 3, 2, 1, 0, 0 }));
+        list.Add(new Opt("aniso", "Anizotropní filtr", 1, new[] { "Vypnuto", "Zapnuto", "Vynucené" },
+            null, new[] { 0, 0, 1, 1, 2 }));
+        list.Add(new Opt("lod", "Detaily objektù (LOD)", 1, new[] { "0.5", "0.75", "1", "1.5", "2" },
+            new float[] { 0.5f, 0.75f, 1f, 1.5f, 2f }, new[] { 0, 1, 2, 3, 4 }));
+
+        // --- Svìt a výkon (group 2) ---
+        list.Add(new Opt("view", "Dohlednost", 2, new[] { "150 m", "250 m", "400 m", "700 m", "1000 m" },
+            new float[] { 150, 250, 400, 700, 1000 }, new[] { 0, 1, 2, 3, 4 }));
+        list.Add(new Opt("npc", "Poèet NPC", 2, new[] { "5", "15", "30", "50", "80" },
+            new float[] { 5, 15, 30, 50, 80 }, new[] { 0, 1, 2, 3, 4 }));
+        list.Add(new Opt("cookies", "Sušenky na zemi", 2, new[] { "30", "60", "100", "150", "250" },
+            new float[] { 30, 60, 100, 150, 250 }, new[] { 0, 1, 2, 3, 4 }));
+        list.Add(new Opt("rain", "Intenzita deštì", 2, new[] { "Minimální", "Nízká", "Støední", "Vysoká", "Maximální" },
+            new float[] { 500, 2000, 4000, 6000, 8000 }, new[] { 0, 1, 2, 3, 4 }));
+
+        opts = list;
+        idx.Clear();
+        for (int i = 0; i < opts.Count; i++) idx[opts[i].id] = i;
+        cur = new int[opts.Count];
+
+        Load();
+    }
+
+    private static int V(string id) => cur[idx[id]];
+    private static float F(string id) { var o = opts[idx[id]]; return o.vals != null ? o.vals[cur[idx[id]]] : cur[idx[id]]; }
+
+    private static void Load()
+    {
+        bool firstRun = !PlayerPrefs.HasKey("set_preset");
+
+        for (int i = 0; i < opts.Count; i++)
+        {
+            var o = opts[i];
+            int def = 0;
+            if (o.id == "preset") def = DefaultPreset;
+            else if (o.preset != null) def = o.preset[DefaultPreset];
+            else if (o.id == "full") def = Screen.fullScreen ? 1 : 0;
+            else if (o.id == "vol") def = 10;
+            else if (o.id == "res") def = FindResolution(Screen.width, Screen.height);
+
+            if (!firstRun && o.id == "res")
             {
-                options.Add(option);
-                filteredResolutions.Add(resolutions[i]);
-
-                if (resolutions[i].width == Screen.width && resolutions[i].height == Screen.height)
-                {
-                    currentResolutionIndex = filteredResolutions.Count - 1;
-                }
+                string s = PlayerPrefs.GetString("set_res", "");
+                var p = s.Split('x');
+                if (p.Length == 2 && int.TryParse(p[0], out int w) && int.TryParse(p[1], out int h))
+                    def = FindResolution(w, h);
             }
+            else if (!firstRun)
+            {
+                def = PlayerPrefs.GetInt("set_" + o.id, def);
+            }
+            cur[i] = Mathf.Clamp(def, 0, o.names.Length - 1);
         }
-
-        resolutionDropdown.AddOptions(options);
-        resolutionDropdown.value = currentResolutionIndex;
-        resolutionDropdown.RefreshShownValue();
-
-        resolutionDropdown.onValueChanged.AddListener(SetResolution);
+        cur[0] = DetectPreset();
     }
 
-    private void SetupQuality()
+    private static int FindResolution(int w, int h)
     {
-        if (qualityDropdown == null) return;
-
-        qualityDropdown.ClearOptions();
-        List<string> options = new List<string>(QualitySettings.names);
-
-        qualityDropdown.AddOptions(options);
-
-        int currentQualityLevel = QualitySettings.GetQualityLevel();
-        qualityDropdown.value = currentQualityLevel;
-        qualityDropdown.RefreshShownValue();
-
-        qualityDropdown.onValueChanged.AddListener(SetQuality);
-
-        // Aplikujeme nastavení NPC podle výchozí kvality pøi spuštìní
-        UpdateNPCSpawnLimitByQuality(currentQualityLevel);
+        for (int i = 0; i < resList.Count; i++) if (resList[i].x == w && resList[i].y == h) return i;
+        return resList.Count - 1;
     }
 
-    // Nastavení Kvality
-    public void SetQuality(int qualityIndex)
+    private static void Save()
     {
-        QualitySettings.SetQualityLevel(qualityIndex);
-
-        if (npcSpawner != null)
+        for (int i = 0; i < opts.Count; i++)
         {
-            npcSpawner.UpdateLimitByQualityLevel(qualityIndex);
+            if (opts[i].id == "res")
+            {
+                var r = resList[Mathf.Clamp(cur[i], 0, resList.Count - 1)];
+                PlayerPrefs.SetString("set_res", r.x + "x" + r.y);
+            }
+            else PlayerPrefs.SetInt("set_" + opts[i].id, cur[i]);
         }
+        PlayerPrefs.Save();
     }
 
-    // Úprava poètu NPC na základì úrovnì kvality
-    private void UpdateNPCSpawnLimitByQuality(int qualityIndex)
+    private static int DetectPreset()
     {
-        if (npcSpawner == null) return;
-
-        // V Unity bývají úrovnì kvality seøazeny od 0 (nejnižší / Very Low / Low)
-        // podle poøadí v Project Settings > Quality.
-        switch (qualityIndex)
+        for (int p = 0; p < 5; p++)
         {
-            case 0: // Very Low / Low
-                npcSpawner.SetMaxNPCs(15);
-                break;
-            case 1: // Medium
-                npcSpawner.SetMaxNPCs(30);
-                break;
-            case 2: // High
-                npcSpawner.SetMaxNPCs(50); // Pùvodní hodnota
-                break;
-            default: // Ultra / Very High (pokud máte více úrovní)
-                npcSpawner.SetMaxNPCs(75);
-                break;
+            bool match = true;
+            for (int i = 0; i < opts.Count && match; i++)
+                if (opts[i].preset != null && cur[i] != opts[i].preset[p]) match = false;
+            if (match) return p;
         }
+        return CustomPreset;
     }
 
-    public void SetResolution(int resolutionIndex)
+    private static void SetPreset(int p)
     {
-        if (resolutionIndex < 0 || resolutionIndex >= filteredResolutions.Count) return;
-
-        Resolution resolution = filteredResolutions[resolutionIndex];
-        Screen.SetResolution(resolution.width, resolution.height, Screen.fullScreen);
+        for (int i = 0; i < opts.Count; i++)
+            if (opts[i].preset != null) cur[i] = opts[i].preset[p];
+        cur[0] = p;
     }
 
-    public void SetFullscreen(bool isFullscreen)
+    /// <summary>Použije všechna nastavení. Volá se pøi startu, pøi naètení scény i po každé zmìnì.</summary>
+    public static void ApplyAll()
     {
-        Screen.fullScreen = isFullscreen;
+        EnsureLoaded();
+
+        // grafika
+        float sd = F("shDist");
+        QualitySettings.shadows = sd <= 0f ? ShadowQuality.Disable : ShadowQuality.All;
+        QualitySettings.shadowDistance = Mathf.Max(1f, sd);
+        QualitySettings.shadowResolution = (ShadowResolution)V("shRes");
+        QualitySettings.antiAliasing = (int)F("aa");
+        QualitySettings.globalTextureMipmapLimit = V("tex");
+        QualitySettings.anisotropicFiltering = (AnisotropicFiltering)V("aniso");
+        QualitySettings.lodBias = F("lod");
+
+        // obraz a zvuk
+        QualitySettings.vSyncCount = V("vsync");
+        Application.targetFrameRate = (int)F("fps");
+        AudioListener.volume = F("vol");
+
+        // okno
+        var r = resList[Mathf.Clamp(V("res"), 0, resList.Count - 1)];
+        bool full = V("full") == 1;
+        if (Screen.width != r.x || Screen.height != r.y || Screen.fullScreen != full)
+            Screen.SetResolution(r.x, r.y, full ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed);
+
+        // vìci ve høe (když ve scénì nejsou, pøeskoèí se)
+        var cam = Camera.main;
+        if (cam != null) cam.farClipPlane = F("view");
+
+        var npc = FindFirstObjectByType<NPCSpawner>();
+        if (npc != null) npc.SetMaxNPCs((int)F("npc"));
+
+        if (DynamicCookieSpawner.Instance != null)
+            DynamicCookieSpawner.Instance.maxActiveCookies = (int)F("cookies");
+
+        if (WeatherSystem.Instance != null)
+            WeatherSystem.Instance.maxRainPerSecond = (int)F("rain");
     }
 
-    public void BackToMainMenu()
+    // ------------------------------------------------------------------
+    // UI
+    // ------------------------------------------------------------------
+
+    private GameObject panel;
+    private TextMeshProUGUI[] valueTexts;
+    private bool oldControlsHidden;
+
+    private void Awake()
     {
+        if (Instance != null && Instance != this) { Destroy(gameObject); return; }
+        Instance = this;
+
+        EnsureLoaded();
+        EnsureEventSystem();
+        Build();
+        panel.SetActive(false);
+        ApplyAll();
+    }
+
+    private void OnDestroy() { if (Instance == this) Instance = null; }
+
+    private void Update()
+    {
+        if (panel != null && panel.activeSelf && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            Close();
+    }
+
+    /// <summary>Schová staré ovládací prvky na starém canvasu, aby zùstalo jen pozadí.</summary>
+    private void HideOldControls()
+    {
+        if (oldControlsHidden || settingsCanvas == null) return;
+        oldControlsHidden = true;
+
+        foreach (var s in settingsCanvas.GetComponentsInChildren<Selectable>(true))
+            s.gameObject.SetActive(false);
+        foreach (var t in settingsCanvas.GetComponentsInChildren<TMP_Text>(true))
+            t.gameObject.SetActive(false);
+    }
+
+    public void Open()
+    {
+        if (settingsCanvas != null)
+        {
+            settingsCanvas.SetActive(true);   // pozadí zùstane vidìt
+            HideOldControls();                // staré prvky se schovají
+        }
+        if (mainMenuCanvas != null) mainMenuCanvas.SetActive(false);
+        panel.SetActive(true);
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+        RefreshAll();
+    }
+
+    public void Close()
+    {
+        Save();
+        panel.SetActive(false);
         if (settingsCanvas != null) settingsCanvas.SetActive(false);
         if (mainMenuCanvas != null) mainMenuCanvas.SetActive(true);
+    }
+
+    public void BackToMainMenu() => Close(); // kvùli starým tlaèítkùm
+
+    private void Change(int i, int delta)
+    {
+        var o = opts[i];
+        int n = o.names.Length;
+
+        if (o.id == "preset")
+        {
+            int p = cur[0];
+            if (p == CustomPreset) p = delta > 0 ? 0 : 4;
+            else p = (p + delta + 5) % 5;
+            SetPreset(p);
+        }
+        else
+        {
+            cur[i] = (cur[i] + delta + n) % n;
+            if (o.preset != null) cur[0] = DetectPreset();
+        }
+
+        ApplyAll();
+        Save();
+        RefreshAll();
+    }
+
+    private void RefreshAll()
+    {
+        for (int i = 0; i < opts.Count; i++)
+        {
+            valueTexts[i].text = opts[i].names[cur[i]];
+            valueTexts[i].color = (i == 0 && cur[0] == CustomPreset) ? mutedColor : accentColor;
+        }
+    }
+
+    private void Build()
+    {
+        var canvasGo = new GameObject("SettingsCanvas");
+        canvasGo.transform.SetParent(transform, false);
+        var canvas = canvasGo.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 500;
+        var scaler = canvasGo.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920, 1080);
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+        scaler.matchWidthOrHeight = 0.5f;
+        canvasGo.AddComponent<GraphicRaycaster>();
+
+        panel = NewUI("SettingsOverlay", canvasGo.transform);
+        Stretch(panel.GetComponent<RectTransform>());
+        var dim = panel.AddComponent<Image>();
+        dim.color = settingsCanvas != null ? new Color(0f, 0f, 0f, 0f) : dimColor;
+
+        var card = NewUI("Card", panel.transform);
+        var crt = card.GetComponent<RectTransform>();
+        crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(0.5f, 0.5f);
+        crt.sizeDelta = new Vector2(1760, 860);
+        card.AddComponent<Image>().color = cardColor;
+        VLG(card, 16, new RectOffset(36, 36, 28, 24), TextAnchor.UpperLeft, true);
+
+        var title = Text(card.transform, "NASTAVENÍ", 46, accentColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
+        title.characterSpacing = 8;
+        title.gameObject.AddComponent<LayoutElement>().preferredHeight = 64;
+
+        var divider = NewUI("Divider", card.transform);
+        divider.AddComponent<Image>().color = accentColor;
+        divider.AddComponent<LayoutElement>().preferredHeight = 3;
+
+        var body = NewUI("Body", card.transform);
+        body.AddComponent<LayoutElement>().flexibleHeight = 1;
+        var bh = body.AddComponent<HorizontalLayoutGroup>();
+        bh.spacing = 22;
+        bh.childControlWidth = true;
+        bh.childControlHeight = true;
+        bh.childForceExpandWidth = true;
+        bh.childForceExpandHeight = true;
+
+        string[] groupNames = { "OBECNÉ", "GRAFIKA", "SVÌT A VÝKON" };
+        var columns = new Transform[3];
+        for (int g = 0; g < 3; g++)
+        {
+            var col = NewUI("Column" + g, body.transform);
+            col.AddComponent<Image>().color = columnColor;
+            col.AddComponent<LayoutElement>().flexibleWidth = 1;
+            VLG(col, 10, new RectOffset(18, 18, 18, 18), TextAnchor.UpperLeft, true);
+            var head = Text(col.transform, groupNames[g], 28, accentColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
+            head.characterSpacing = 6;
+            head.gameObject.AddComponent<LayoutElement>().preferredHeight = 44;
+            columns[g] = col.transform;
+        }
+
+        valueTexts = new TextMeshProUGUI[opts.Count];
+        for (int i = 0; i < opts.Count; i++) BuildRow(columns[opts[i].group], i);
+
+        // spodní lišta
+        var bottom = NewUI("Bottom", card.transform);
+        bottom.AddComponent<LayoutElement>().preferredHeight = 70;
+        var bt = bottom.AddComponent<HorizontalLayoutGroup>();
+        bt.spacing = 20;
+        bt.childAlignment = TextAnchor.MiddleCenter;
+        bt.childControlWidth = true;
+        bt.childControlHeight = true;
+        bt.childForceExpandWidth = false;
+        bt.childForceExpandHeight = false;
+
+        MakeButton(bottom.transform, "VÝCHOZÍ (High)", 300, () => { SetPreset(DefaultPreset); ApplyAll(); Save(); RefreshAll(); });
+        MakeButton(bottom.transform, "ZPÌT", 300, Close);
+
+        var hint = Text(card.transform,
+            $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[Esc]</color> zpìt     Zmìny se použijí hned. Pøedvolba se pøepne na \"Vlastní\", když nìco upravíš ruènì.",
+            22, mutedColor, FontStyles.Normal, TextAlignmentOptions.Center);
+        hint.gameObject.AddComponent<LayoutElement>().preferredHeight = 32;
+    }
+
+    private void BuildRow(Transform parent, int i)
+    {
+        var o = opts[i];
+        var row = NewUI("Row_" + o.id, parent);
+        row.AddComponent<Image>().color = rowColor;
+        row.AddComponent<LayoutElement>().preferredHeight = 62;
+        var h = row.AddComponent<HorizontalLayoutGroup>();
+        h.padding = new RectOffset(18, 10, 6, 6);
+        h.spacing = 8;
+        h.childAlignment = TextAnchor.MiddleLeft;
+        h.childControlWidth = true;
+        h.childControlHeight = true;
+        h.childForceExpandWidth = false;
+        h.childForceExpandHeight = false;
+
+        var label = Text(row.transform, o.label, 24, textColor, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
+        label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+
+        int index = i;
+        MakeArrow(row.transform, "<", () => Change(index, -1));
+        var val = Text(row.transform, "", 24, accentColor, FontStyles.Bold, TextAlignmentOptions.Center);
+        var le = val.gameObject.AddComponent<LayoutElement>();
+        le.preferredWidth = le.minWidth = 170;
+        MakeArrow(row.transform, ">", () => Change(index, 1));
+        valueTexts[i] = val;
+    }
+
+    private void MakeArrow(Transform parent, string symbol, Action onClick)
+    {
+        var go = NewUI("Arrow", parent);
+        var img = go.AddComponent<Image>();
+        img.color = arrowColor;
+        var le = go.AddComponent<LayoutElement>();
+        le.preferredWidth = le.minWidth = 46;
+        le.preferredHeight = le.minHeight = 46;
+        var btn = go.AddComponent<Button>();
+        btn.targetGraphic = img;
+        var cb = btn.colors;
+        cb.highlightedColor = new Color(1.25f, 1.25f, 1.25f, 1f);
+        cb.pressedColor = new Color(0.7f, 0.7f, 0.7f, 1f);
+        btn.colors = cb;
+        btn.onClick.AddListener(() => onClick());
+        var t = Text(go.transform, symbol, 28, textColor, FontStyles.Bold, TextAlignmentOptions.Center);
+        Stretch(t.rectTransform);
+    }
+
+    private void MakeButton(Transform parent, string label, float width, Action onClick)
+    {
+        var go = NewUI("Button", parent);
+        var img = go.AddComponent<Image>();
+        img.color = accentColor;
+        var le = go.AddComponent<LayoutElement>();
+        le.preferredWidth = le.minWidth = width;
+        le.preferredHeight = le.minHeight = 60;
+        var btn = go.AddComponent<Button>();
+        btn.targetGraphic = img;
+        var cb = btn.colors;
+        cb.highlightedColor = new Color(0.86f, 0.86f, 0.86f, 1f);
+        cb.pressedColor = new Color(0.7f, 0.7f, 0.7f, 1f);
+        btn.colors = cb;
+        btn.onClick.AddListener(() => onClick());
+        var t = Text(go.transform, label, 26, darkText, FontStyles.Bold, TextAlignmentOptions.Center);
+        Stretch(t.rectTransform);
+    }
+
+    private static void VLG(GameObject go, float spacing, RectOffset padding, TextAnchor align, bool expandWidth)
+    {
+        var v = go.AddComponent<VerticalLayoutGroup>();
+        v.spacing = spacing;
+        v.padding = padding;
+        v.childAlignment = align;
+        v.childControlWidth = true;
+        v.childControlHeight = true;
+        v.childForceExpandWidth = expandWidth;
+        v.childForceExpandHeight = false;
+    }
+
+    private TextMeshProUGUI Text(Transform parent, string txt, int size, Color color, FontStyles style, TextAlignmentOptions align)
+    {
+        var go = NewUI("Text", parent);
+        var t = go.AddComponent<TextMeshProUGUI>();
+        t.text = txt; t.fontSize = size; t.color = color; t.fontStyle = style;
+        t.alignment = align; t.richText = true; t.raycastTarget = false;
+        return t;
+    }
+
+    private static GameObject NewUI(string name, Transform parent)
+    {
+        var go = new GameObject(name, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        return go;
+    }
+
+    private static void Stretch(RectTransform rt)
+    {
+        rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+        rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+    }
+
+    private static void EnsureEventSystem()
+    {
+        if (FindFirstObjectByType<EventSystem>() != null) return;
+        var go = new GameObject("EventSystem");
+        go.AddComponent<EventSystem>();
+        go.AddComponent<InputSystemUIInputModule>();
+    }
+}
+
+/// <summary>Vytvoøí se sám pøi startu hry a po každém naètení scény znovu použije uložené nastavení.</summary>
+public class SettingsApplier : MonoBehaviour
+{
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Boot()
+    {
+        var go = new GameObject("SettingsApplier");
+        DontDestroyOnLoad(go);
+        go.AddComponent<SettingsApplier>();
+    }
+
+    private void OnEnable()
+    {
+        SceneManager.sceneLoaded += OnLoaded;
+        StartCoroutine(ApplyLater());
+    }
+
+    private void OnDisable() { SceneManager.sceneLoaded -= OnLoaded; }
+
+    private void OnLoaded(Scene s, LoadSceneMode m) { StartCoroutine(ApplyLater()); }
+
+    // poèká, až dobìhnou Start() ostatních skriptù
+    private IEnumerator ApplyLater()
+    {
+        yield return null;
+        yield return null;
+        SettingsManager.ApplyAll();
     }
 }

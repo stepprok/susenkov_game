@@ -138,6 +138,12 @@ public class ClockSystem : MonoBehaviour
         ApplyLighting();
     }
 
+    /// <summary>Nastaví èíslo dne (používá SaveManager).</summary>
+    public void SetDay(int day)
+    {
+        Day = Mathf.Max(1, day);
+    }
+
     /// <summary>Skip forward (e.g. sleeping). Days are counted.</summary>
     public void AddHours(float hours)
     {

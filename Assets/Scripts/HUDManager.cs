@@ -54,7 +54,7 @@ public class HUDManager : MonoBehaviour
     private void Update()
     {
         UpdateCookies();
-        UpdateLevel();
+        //UpdateLevel();
         UpdateStamina();
         UpdateClock();
     }
@@ -152,7 +152,7 @@ public class HUDManager : MonoBehaviour
 
         RectTransform root = (RectTransform)canvasGo.transform;
 
-        BuildHelpHint(root);
+        //BuildHelpHint(root);
         BuildLevelProgress(root);
         BuildCookies(root);
         BuildStamina(root);

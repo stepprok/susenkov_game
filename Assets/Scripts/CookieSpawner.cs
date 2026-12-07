@@ -11,21 +11,46 @@ public class CookieSpawner : MonoBehaviour
     public int cookieCount = 500;
     [Tooltip("Kolik sušenek se aktivuje za 1 snímek. 20-30 = plynulé, 150 = sekání.")]
     public int spawnPerFrame = 25;
-    public float spawnRadius = 15.0f;
+    [Tooltip("Vnější poloměr kruhu kolem hráče (m). Používá ho i DynamicCookieSpawner.")]
+    public float spawnRadius = 75f;
+    [Tooltip("Vnitřní poloměr: blíž než tohle se nespawnuje (0 = celý kruh).")]
+    public float minSpawnRadius = 5f;
     public float spawnHeight = 12.0f;
 
+    [Header("Konec deště (sušenky odletí)")]
+    [Tooltip("Za kolik sekund po dospawnování deště sušenky odletí.")]
+    public float rainStaySeconds = 8f;
+    [Tooltip("Jak dlouho trvá odlet nahoru.")]
+    public float flyAwaySeconds = 1.5f;
+    public float flyAwayAcceleration = 25f;
+
+    [Header("Spawn na zem")]
+    public LayerMask groundMask = ~0;
+    public float rayStartHeight = 100f;
+    public float rayLength = 300f;
+    public float maxHeightDiff = 15f;
+
+    [Header("Mazání mimo kruh")]
+    public bool despawnOutsideRadius = true;
+    public float despawnMargin = 5f;
+    public float despawnCheckInterval = 1f;
+
     [Header("Optimalizace")]
-    [Tooltip("Kolik sušenek se předvytvoří za snímek při startu hry (skryté).")]
     public int prewarmPerFrame = 20;
-    [Tooltip("Po kolika sekundách od spawnu se sušenka 'zamrzne' (přestane se simulovat fyzika). 0 = nikdy.")]
     public float freezeAfterSeconds = 2.5f;
-    [Tooltip("Menší = levnější fyzika. Default Unity je 6.")]
     public int solverIterations = 3;
+
+    /// <summary>Poloměr, za kterým se sušenky mažou.</summary>
+    public float DespawnRadius => spawnRadius + despawnMargin;
 
     private bool isTriggered = false;
     private readonly List<GameObject> pool = new List<GameObject>();
-    // fronta sušenek čekajících na zamrznutí (jedna fronta místo 500 coroutin)
+    private readonly List<GameObject> rainCookies = new List<GameObject>();
     private readonly Queue<(Rigidbody rb, float time)> freezeQueue = new Queue<(Rigidbody, float)>();
+
+    private Transform playerT;
+    private float nextDespawnCheck;
+    private readonly List<ItemPickup> despawnTemp = new List<ItemPickup>();
 
     private void Awake()
     {
@@ -35,7 +60,6 @@ public class CookieSpawner : MonoBehaviour
 
     private void Start()
     {
-        // Sušenky se předvytvoří dopředu (skryté) a po částech, takže při spuštění deště se už neinstancuje.
         StartCoroutine(PrewarmRoutine());
     }
 
@@ -50,6 +74,36 @@ public class CookieSpawner : MonoBehaviour
                 rb.angularVelocity = Vector3.zero;
                 rb.isKinematic = true;
             }
+        }
+
+        if (despawnOutsideRadius && Time.time >= nextDespawnCheck)
+        {
+            nextDespawnCheck = Time.time + despawnCheckInterval;
+            DespawnFarCookies();
+        }
+    }
+
+    private void DespawnFarCookies()
+    {
+        if (playerT == null)
+        {
+            var p = GameObject.FindGameObjectWithTag("Player");
+            if (p == null) return;
+            playerT = p.transform;
+        }
+
+        float limitSq = DespawnRadius * DespawnRadius;
+        Vector3 pp = playerT.position;
+
+        despawnTemp.Clear();
+        despawnTemp.AddRange(ItemPickup.All);
+
+        foreach (var c in despawnTemp)
+        {
+            if (c == null) continue;
+            Vector3 d = c.transform.position - pp;
+            d.y = 0f;
+            if (d.sqrMagnitude > limitSq) Destroy(c.gameObject);
         }
     }
 
@@ -78,7 +132,6 @@ public class CookieSpawner : MonoBehaviour
             pool.RemoveAt(last);
             return c;
         }
-        // záloha, kdyby déšť začal dřív než doběhl prewarm
         var n = Instantiate(cookiePrefab);
         n.SetActive(false);
         return n;
@@ -88,27 +141,23 @@ public class CookieSpawner : MonoBehaviour
     {
         if (isTriggered) return;
         isTriggered = true;
-        StartCoroutine(SpawnCookieRainRoutine(playerPosition));
+        StartCoroutine(RainRoutine(playerPosition));
     }
 
-    private IEnumerator SpawnCookieRainRoutine(Vector3 playerPosition)
+    private IEnumerator RainRoutine(Vector3 playerPosition)
     {
+        // 1) déšť
         int spawnedCount = 0;
-
         while (spawnedCount < cookieCount)
         {
             for (int i = 0; i < spawnPerFrame && spawnedCount < cookieCount; i++)
             {
-                Vector2 randomPoint = Random.insideUnitCircle * spawnRadius;
-                Vector3 spawnPosition = playerPosition + new Vector3(
-                    randomPoint.x,
-                    spawnHeight + Random.Range(0f, 10f),
-                    randomPoint.y
-                );
+                Vector3 spawnPosition = GetSpawnPosition(playerPosition);
 
                 var cookie = GetCookie();
                 cookie.transform.SetPositionAndRotation(spawnPosition, Random.rotation);
                 cookie.SetActive(true);
+                rainCookies.Add(cookie);
 
                 if (cookie.TryGetComponent(out Rigidbody rb))
                 {
@@ -126,7 +175,101 @@ public class CookieSpawner : MonoBehaviour
             yield return null;
         }
 
+        // 2) sušenky chvíli leží
+        yield return new WaitForSeconds(rainStaySeconds);
+
+        // 3) odletí nahoru a zmizí
+        yield return StartCoroutine(FlyAwayRoutine());
+
+        // 4) převezme DynamicCookieSpawner
         if (DynamicCookieSpawner.Instance != null)
             DynamicCookieSpawner.Instance.ActivateSystem();
+    }
+
+    private IEnumerator FlyAwayRoutine()
+    {
+        // vypnout fyziku a kolize, zapamatovat si původní velikost
+        var scales = new List<Vector3>(rainCookies.Count);
+        for (int i = 0; i < rainCookies.Count; i++)
+        {
+            var c = rainCookies[i];
+            if (c == null) { scales.Add(Vector3.one); continue; }
+            scales.Add(c.transform.localScale);
+
+            if (c.TryGetComponent(out Rigidbody rb)) rb.isKinematic = true;
+            foreach (var col in c.GetComponentsInChildren<Collider>()) col.enabled = false;
+            foreach (var pick in c.GetComponentsInChildren<ItemPickup>()) pick.enabled = false; // nejdou už sebrat
+        }
+
+        float t = 0f;
+        float speed = 0f;
+        while (t < flyAwaySeconds)
+        {
+            float dt = Time.deltaTime;
+            t += dt;
+            speed += flyAwayAcceleration * dt;
+            float k = Mathf.Clamp01(t / flyAwaySeconds);
+
+            for (int i = 0; i < rainCookies.Count; i++)
+            {
+                var c = rainCookies[i];
+                if (c == null) continue;
+                c.transform.position += Vector3.up * speed * dt;
+                c.transform.Rotate(0f, 360f * dt, 0f, Space.World);
+                c.transform.localScale = scales[i] * (1f - k);
+            }
+            yield return null;
+        }
+
+        for (int i = 0; i < rainCookies.Count; i++)
+            if (rainCookies[i] != null) Destroy(rainCookies[i]);
+        rainCookies.Clear();
+    }
+
+    /// <summary>Náhodný bod v mezikruží kolem hráče, nad zemí nalezenou raycastem.</summary>
+    private Vector3 GetSpawnPosition(Vector3 center)
+    {
+        float minSq = minSpawnRadius * minSpawnRadius;
+        float maxSq = spawnRadius * spawnRadius;
+
+        for (int attempt = 0; attempt < 6; attempt++)
+        {
+            float r = Mathf.Sqrt(Random.Range(minSq, maxSq));
+            float a = Random.Range(0f, Mathf.PI * 2f);
+            float x = center.x + Mathf.Cos(a) * r;
+            float z = center.z + Mathf.Sin(a) * r;
+
+            Vector3 origin = new Vector3(x, center.y + rayStartHeight, z);
+            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, rayLength, groundMask,
+                QueryTriggerInteraction.Ignore))
+            {
+                if (Mathf.Abs(hit.point.y - center.y) > maxHeightDiff) continue;
+                return hit.point + Vector3.up * (spawnHeight + Random.Range(0f, 10f));
+            }
+        }
+
+        float rr = Mathf.Sqrt(Random.Range(minSq, maxSq));
+        float aa = Random.Range(0f, Mathf.PI * 2f);
+        return center + new Vector3(Mathf.Cos(aa) * rr, spawnHeight + Random.Range(0f, 10f), Mathf.Sin(aa) * rr);
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        Gizmos.color = Color.cyan;
+        DrawCircle(transform.position, spawnRadius);
+        Gizmos.color = Color.blue;
+        DrawCircle(transform.position, minSpawnRadius);
+    }
+
+    private void DrawCircle(Vector3 c, float r)
+    {
+        Vector3 prev = c + new Vector3(r, 0, 0);
+        for (int i = 1; i <= 48; i++)
+        {
+            float a = i / 48f * Mathf.PI * 2f;
+            Vector3 next = c + new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r);
+            Gizmos.DrawLine(prev, next);
+            prev = next;
+        }
     }
 }

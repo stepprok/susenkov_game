@@ -1,56 +1,60 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
+/// <summary>
+/// Udržuje sušenky na zemi v kruhu kolem hráče. Poloměry, prefab a raycast bere z CookieSpawner.
+/// Sušenky se spawnují kousek nad zemí, spadnou a usadí se. Když se propadnou pod povrch, opraví se.
+/// </summary>
 public class DynamicCookieSpawner : MonoBehaviour
 {
     public static DynamicCookieSpawner Instance;
 
-    [Header("Nastavení Render Distance")]
-    public GameObject cookiePrefab;         // Prefab sušenky
-    public Transform player;                // Odkaz na hráče
-    public int maxActiveCookies = 100;      // Kolik sušenek má být max kolem hráče
-    public float spawnRadius = 30.0f;       // Vzdálenost, do které se sušenky objevují
-    public float minRadius = 8.0f;          // Minimální vzdálenost od hráče (aby neskákaly přímo pod nohy)
-    public float despawnRadius = 40.0f;     // Vzdálenost, při které vzdálené sušenky zmizí
-    public float stepThreshold = 5.0f;      // Kolik metrů musí hráč ujít, aby se načetly nové sušenky
+    [Header("Nastavení")]
+    public Transform player;                // když prázdné, najde se podle tagu Player
+    [Tooltip("Kolik sušenek má být max v kruhu kolem hráče.")]
+    public int maxActiveCookies = 150;
+    [Tooltip("Kolik metrů musí hráč ujít, aby se doplnily sušenky.")]
+    public float stepThreshold = 5.0f;
+    [Tooltip("Max. počet nových sušenek za jedno doplnění (ať to nesekne).")]
+    public int maxSpawnPerCheck = 40;
+
+    [Header("Dopad na zem")]
+    [Tooltip("Výška nad zemí, ze které sušenka spadne (m).")]
+    public float dropHeight = 1.0f;
+    [Tooltip("Po kolika sekundách se sušenka zmrazí (usadí se).")]
+    public float settleSeconds = 2.0f;
+    [Tooltip("Když je sušenka víc než tolik pod povrchem, vrátí se na zem (m).")]
+    public float sinkTolerance = 0.15f;
 
     [Header("Stav")]
-    public bool isSystemActive = false;     // Aktivuje se po úvodním dešti sušenek
+    public bool isSystemActive = false;     // zapne se po dešti sušenek
 
-    private List<GameObject> activeCookies = new List<GameObject>();
+    private readonly List<GameObject> activeCookies = new List<GameObject>();
     private Vector3 lastCheckPosition;
+    private CookieSpawner cs;
 
     private void Awake()
     {
-        if (Instance == null)
-        {
-            Instance = this;
-        }
-        else
-        {
-            Destroy(gameObject);
-        }
+        if (Instance == null) Instance = this;
+        else Destroy(gameObject);
     }
 
     private void Start()
     {
+        cs = CookieSpawner.Instance;
         if (player == null)
         {
-            GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
-            if (playerObj != null) player = playerObj.transform;
+            var p = GameObject.FindGameObjectWithTag("Player");
+            if (p != null) player = p.transform;
         }
-
-        if (player != null)
-        {
-            lastCheckPosition = player.position;
-        }
+        if (player != null) lastCheckPosition = player.position;
     }
 
     private void Update()
     {
         if (!isSystemActive || player == null) return;
 
-        // Kontrola: Ušel hráč zadanou vzdálenost (stepThreshold)?
         if (Vector3.Distance(player.position, lastCheckPosition) >= stepThreshold)
         {
             lastCheckPosition = player.position;
@@ -58,9 +62,9 @@ public class DynamicCookieSpawner : MonoBehaviour
         }
     }
 
-    // Spustí se po sebrání první sušenky / dokončení deště
     public void ActivateSystem()
     {
+        if (cs == null) cs = CookieSpawner.Instance;
         isSystemActive = true;
         if (player != null) lastCheckPosition = player.position;
         ManageCookiesAroundPlayer();
@@ -68,48 +72,112 @@ public class DynamicCookieSpawner : MonoBehaviour
 
     private void ManageCookiesAroundPlayer()
     {
-        // 1. Despawn: Odstranění sušenek, které jsou dál než despawnRadius
+        if (cs == null || cs.cookiePrefab == null || player == null) return;
+
+        // 1) odstranit sušenky mimo kruh (nebo už sebrané)
+        float limitSq = cs.DespawnRadius * cs.DespawnRadius;
         for (int i = activeCookies.Count - 1; i >= 0; i--)
         {
-            if (activeCookies[i] == null)
-            {
-                activeCookies.RemoveAt(i);
-                continue;
-            }
+            var c = activeCookies[i];
+            if (c == null) { activeCookies.RemoveAt(i); continue; }
 
-            float distance = Vector3.Distance(player.position, activeCookies[i].transform.position);
-            if (distance > despawnRadius)
+            Vector3 d = c.transform.position - player.position;
+            d.y = 0f;
+            if (d.sqrMagnitude > limitSq)
             {
-                Destroy(activeCookies[i]);
+                Destroy(c);
                 activeCookies.RemoveAt(i);
             }
         }
 
-        // 2. Spawn: Dospawnování nových sušenek na zem do limitu maxActiveCookies
-        int neededCookies = maxActiveCookies - activeCookies.Count;
-        for (int i = 0; i < neededCookies; i++)
+        // 2) doplnit do limitu
+        int needed = Mathf.Min(maxActiveCookies - activeCookies.Count, maxSpawnPerCheck);
+        for (int i = 0; i < needed; i++)
         {
-            Vector3 spawnPos = GetRandomGroundPosition();
-            if (spawnPos != Vector3.zero)
+            if (TryGetGroundPosition(out Vector3 groundPos))
             {
-                GameObject newCookie = Instantiate(cookiePrefab, spawnPos, Quaternion.Euler(0, Random.Range(0f, 360f), 0));
-                activeCookies.Add(newCookie);
+                Vector3 spawnPos = groundPos + Vector3.up * dropHeight;
+                var cookie = Instantiate(cs.cookiePrefab, spawnPos, Random.rotation);
+                cookie.SetActive(true);
+                activeCookies.Add(cookie);
+                StartCoroutine(SettleRoutine(cookie, groundPos.y));
             }
         }
     }
 
-    // Najde přesné místo na zemi pomocí Raycastu z výšky dolů
-    private Vector3 GetRandomGroundPosition()
+    /// <summary>Nechá sušenku spadnout, pak ji zmrazí a ohlídá, aby nebyla pod povrchem.</summary>
+    private IEnumerator SettleRoutine(GameObject cookie, float groundY)
     {
-        Vector2 randomCircle = Random.insideUnitCircle.normalized * Random.Range(minRadius, spawnRadius);
-        Vector3 origin = player.position + new Vector3(randomCircle.x, 20f, randomCircle.y);
+        if (cookie == null) yield break;
 
-        // Paprsek zkoumá povrch země
-        if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 50f))
+        bool hasRb = cookie.TryGetComponent(out Rigidbody rb);
+        if (hasRb)
         {
-            return hit.point + Vector3.up * 0.05f; // Mírný odstup nad zemí
+            rb.isKinematic = false;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.solverIterations = cs.solverIterations;
+            rb.solverVelocityIterations = 1;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic; // proti propadnutí
         }
 
-        return Vector3.zero;
+        yield return new WaitForSeconds(settleSeconds);
+        if (cookie == null) yield break;
+
+        // propadla se? vrať ji na zem
+        if (cookie.transform.position.y < groundY - sinkTolerance)
+        {
+            Vector3 p = cookie.transform.position;
+            p.y = groundY + 0.05f;
+            cookie.transform.position = p;
+            if (hasRb)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
+            yield return new WaitForSeconds(0.5f);
+            if (cookie == null) yield break;
+
+            // pořád pod zemí = zahodit
+            if (cookie.transform.position.y < groundY - sinkTolerance)
+            {
+                activeCookies.Remove(cookie);
+                Destroy(cookie);
+                yield break;
+            }
+        }
+
+        // usazená = zmrazit, ať nestojí výkon
+        if (hasRb)
+        {
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.isKinematic = true;
+        }
+    }
+
+    private bool TryGetGroundPosition(out Vector3 result)
+    {
+        result = Vector3.zero;
+        Vector3 pp = player.position;
+
+        float minSq = cs.minSpawnRadius * cs.minSpawnRadius;
+        float maxSq = cs.spawnRadius * cs.spawnRadius;
+
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            float r = Mathf.Sqrt(Random.Range(minSq, maxSq));
+            float a = Random.Range(0f, Mathf.PI * 2f);
+            Vector3 origin = new Vector3(pp.x + Mathf.Cos(a) * r, pp.y + cs.rayStartHeight, pp.z + Mathf.Sin(a) * r);
+
+            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, cs.rayLength, cs.groundMask,
+                QueryTriggerInteraction.Ignore))
+            {
+                if (Mathf.Abs(hit.point.y - pp.y) > cs.maxHeightDiff) continue;
+                result = hit.point;
+                return true;
+            }
+        }
+        return false;
     }
 }

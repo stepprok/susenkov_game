@@ -1,23 +1,41 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 [Serializable]
 public class SaveData
 {
-    public int version = 1;
+    public int version = 3;
     public string savedAt;
 
+    // hráč
     public float[] playerPos = new float[3];
     public float playerYaw;
 
-    public int playerLevel = 1;
+    // inventář
     public float money;
-    public int capacity;
-    public int upgradeLevel;
+    public int capacity = 20;
     public List<string> items = new List<string>();
+
+    // upgrady a level
+    public int upgradeLevel;          // starý formát (jen batoh)
+    public int[] upgradeLevels;       // nový formát (všechny upgrady)
+    public int totalUpgradesBought;
+    public int currentLevel = 1;
+    public int busPlayerLevel = 1;
+
+    // svítilna
+    public float flashCharge;
+    public int flashSpare;
+
+    // čas a počasí
+    public bool hasClock;
+    public float timeOfDay = 8f;
+    public int day = 1;
+    public bool hasWeather;
+    public int weather;
 }
 
 public class SaveManager : MonoBehaviour
@@ -34,14 +52,17 @@ public class SaveManager : MonoBehaviour
     [Header("Ukládání")]
     public string fileName = "save1.json";
     public float autosaveInterval = 60f;   // 0 = vypnuto
-    public KeyCode quickSaveKey = KeyCode.F5;
+    public Key quickSaveKey = Key.F5;
+    public bool saveOnQuit = true;
 
     private string folder;
+    private bool loading;
     private string FilePath => Path.Combine(folder, fileName);
     public bool HasSave => File.Exists(FilePath);
 
     void Awake()
     {
+        if (Instance != null && Instance != this) { Destroy(gameObject); return; }
         Instance = this;
         folder = Path.Combine(Application.persistentDataPath, "Saves");
         Directory.CreateDirectory(folder);
@@ -57,48 +78,92 @@ public class SaveManager : MonoBehaviour
         if (busManager == null) busManager = FindFirstObjectByType<BusStopManager>();
 
         if (LoadOnStart && HasSave) StartCoroutine(LoadNextFrame());
+        else LoadOnStart = false;
 
         if (autosaveInterval > 0f)
             InvokeRepeating(nameof(Save), autosaveInterval, autosaveInterval);
     }
 
-    // počká jeden frame, aby ostatní skripty stihly Awake/Start
+    // Počká jeden frame, aby ostatní skripty stihly Awake/Start
     System.Collections.IEnumerator LoadNextFrame()
     {
+        loading = true;
         yield return null;
         Load();
         LoadOnStart = false;
+        loading = false;
     }
 
     void Update()
     {
-        if (Input.GetKeyDown(quickSaveKey) && !PauseMenuUI.IsPaused) Save();
+        if (Keyboard.current != null &&
+            Keyboard.current[quickSaveKey].wasPressedThisFrame &&
+            !PauseMenuUI.IsPaused)
+            Save();
     }
 
-    void OnApplicationQuit() { Save(); }
+    void OnApplicationQuit()
+    {
+        if (saveOnQuit) Save();
+    }
 
     // ------------------------------------------------ ULOŽIT
     public void Save()
     {
-        if (player == null) return;
+        // během načítání neukládáme, aby se nepřepsal save výchozími hodnotami
+        if (loading || player == null) return;
 
         var d = new SaveData();
         d.savedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+
         d.playerPos = new[] { player.position.x, player.position.y, player.position.z };
         d.playerYaw = player.eulerAngles.y;
 
-        if (busManager) d.playerLevel = busManager.playerLevel;
+        if (busManager) d.busPlayerLevel = busManager.playerLevel;
 
         var inv = InventoryManager.Instance;
         if (inv != null)
         {
             d.money = inv.money;
             d.capacity = inv.capacity;
-            d.items = ReadItems(inv);
+            d.items = new List<string>(inv.items);
         }
 
-        var um = FindFirstObjectByType<UpgradeManager>();
-        if (um != null) d.upgradeLevel = um.InventoryUpgradeLevel;
+        var um = UpgradeManager.Instance;
+        if (um != null)
+        {
+            d.upgradeLevel = um.InventoryUpgradeLevel;   // kvůli starším verzím savu
+            d.upgradeLevels = um.GetLevelsCopy();
+        }
+
+        var fl = FlashlightController.Instance;
+        if (fl != null)
+        {
+            d.flashCharge = fl.Charge;
+            d.flashSpare = fl.SpareBatteries;
+        }
+
+        var lm = LevelManager.Instance;
+        if (lm != null)
+        {
+            d.totalUpgradesBought = lm.TotalUpgradesBought;
+            d.currentLevel = lm.currentLevel;
+        }
+
+        var clock = ClockSystem.Instance;
+        if (clock != null)
+        {
+            d.hasClock = true;
+            d.timeOfDay = clock.TimeOfDay;
+            d.day = clock.Day;
+        }
+
+        var ws = WeatherSystem.Instance;
+        if (ws != null)
+        {
+            d.hasWeather = true;
+            d.weather = (int)ws.Current;
+        }
 
         try
         {
@@ -126,7 +191,7 @@ public class SaveManager : MonoBehaviour
         if (d == null) return false;
 
         // pozice hráče
-        if (player != null)
+        if (player != null && d.playerPos != null && d.playerPos.Length == 3)
         {
             var cc = player.GetComponent<CharacterController>();
             if (cc) cc.enabled = false;
@@ -135,15 +200,44 @@ public class SaveManager : MonoBehaviour
             if (cc) cc.enabled = true;
         }
 
-        if (busManager) busManager.playerLevel = d.playerLevel;
+        if (busManager) busManager.playerLevel = d.busPlayerLevel;
 
+        // inventář
         var inv = InventoryManager.Instance;
         if (inv != null)
         {
             inv.money = d.money;
-            inv.capacity = d.capacity;
-            WriteItems(inv, d.items);
+            inv.capacity = Mathf.Max(d.capacity, 1);
+            inv.items.Clear();
+            if (d.items != null) inv.items.AddRange(d.items);
+            inv.UpdateUI();
         }
+
+        // upgrady (nový formát, nebo starý save s jen batohem)
+        var um = UpgradeManager.Instance;
+        if (um != null) um.SetLevels(d.upgradeLevels, d.upgradeLevel);
+
+        // svítilna
+        var fl = FlashlightController.Instance;
+        if (fl != null) fl.Restore(d.flashCharge, d.flashSpare);
+
+        // level
+        var lm = LevelManager.Instance;
+        if (lm != null) lm.SetProgress(d.totalUpgradesBought);
+
+        // čas
+        var clock = ClockSystem.Instance;
+        if (clock != null && d.hasClock)
+        {
+            clock.SetDay(d.day);
+            clock.SetTime(Mathf.FloorToInt(d.timeOfDay),
+                          Mathf.FloorToInt((d.timeOfDay - Mathf.Floor(d.timeOfDay)) * 60f));
+        }
+
+        // počasí
+        var ws = WeatherSystem.Instance;
+        if (ws != null && d.hasWeather)
+            ws.SetWeather((WeatherType)d.weather, true);
 
         Debug.Log("Hra načtena (uloženo " + d.savedAt + ")");
         return true;
@@ -152,42 +246,5 @@ public class SaveManager : MonoBehaviour
     public void DeleteSave()
     {
         if (HasSave) File.Delete(FilePath);
-    }
-
-    // ------------------------------------------------ BATOH (přes reflexi)
-    // Nevím, jak se jmenuje seznam věcí v InventoryManageru, tak hledám
-    // první List<string> s "item" v názvu (kromě cookieNames).
-    FieldInfo FindItemsField(InventoryManager inv)
-    {
-        var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-        FieldInfo fallback = null;
-        foreach (var f in inv.GetType().GetFields(flags))
-        {
-            if (f.FieldType != typeof(List<string>)) continue;
-            if (f.Name == "cookieNames") continue;
-            if (f.Name.ToLower().Contains("item")) return f;
-            if (fallback == null) fallback = f;
-        }
-        return fallback;
-    }
-
-    List<string> ReadItems(InventoryManager inv)
-    {
-        var f = FindItemsField(inv);
-        if (f == null)
-        {
-            Debug.LogWarning("SaveManager: nenašel jsem seznam věcí v InventoryManageru, batoh se neuloží.");
-            return new List<string>();
-        }
-        return new List<string>((List<string>)f.GetValue(inv));
-    }
-
-    void WriteItems(InventoryManager inv, List<string> items)
-    {
-        var f = FindItemsField(inv);
-        if (f == null) return;
-        var list = (List<string>)f.GetValue(inv);
-        list.Clear();
-        list.AddRange(items);
     }
 }

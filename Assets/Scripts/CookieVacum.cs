@@ -1,0 +1,139 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+/// <summary>Vysavaè na sušenky. Model se vytvoøí kódem a pøilepí ke kameøe. V = vzít/schovat, držet LMB = vysávat.</summary>
+public class CookieVacuum : MonoBehaviour
+{
+    public static CookieVacuum Instance;
+
+    public Key toggleKey = Key.V;
+    public float range = 6f;
+    public float coneAngle = 30f;
+    public float pullSpeed = 10f;
+    public float collectDistance = 0.6f;
+    public float collectInterval = 0.12f;
+
+    [Header("Model v ruce (pravá strana)")]
+    public Vector3 modelLocalPos = new Vector3(0.33f, -0.32f, 0.65f);
+    public Vector3 modelLocalEuler = new Vector3(0f, -8f, 0f);
+
+    private Transform model, nozzle;
+    private bool equipped, rainedThisHold;
+    private float nextCollect;
+    private readonly List<ItemPickup> temp = new List<ItemPickup>();
+
+    public bool IsEquipped => equipped;
+
+    private void Awake()
+    {
+        if (Instance == null) Instance = this;
+        else { Destroy(this); return; }
+    }
+
+    private void OnDestroy() { if (Instance == this) Instance = null; }
+
+    private void Update()
+    {
+        var um = UpgradeManager.Instance;
+        if (um == null || !um.HasVacuum) { if (equipped) SetEquipped(false); return; }
+        if (Keyboard.current == null) return;
+
+        bool playing = Cursor.lockState == CursorLockMode.Locked && Time.timeScale > 0f;
+
+        if (playing && Keyboard.current[toggleKey].wasPressedThisFrame) SetEquipped(!equipped);
+        if (!equipped || model == null) return;
+
+        bool sucking = playing && Mouse.current != null && Mouse.current.leftButton.isPressed;
+        if (!sucking) { rainedThisHold = false; model.localPosition = modelLocalPos; return; }
+
+        model.localPosition = modelLocalPos + Random.insideUnitSphere * 0.004f; // vibrace
+        Suck();
+    }
+
+    private void SetEquipped(bool value)
+    {
+        equipped = value;
+        if (equipped && model == null) BuildModel();
+        if (model != null) model.gameObject.SetActive(equipped);
+    }
+
+    private void Suck()
+    {
+        var inv = InventoryManager.Instance;
+        var cam = Camera.main;
+        if (inv == null || cam == null || nozzle == null) return;
+        if (inv.items.Count >= inv.capacity) return; // plný batoh
+
+        Vector3 origin = nozzle.position;
+        Vector3 fwd = cam.transform.forward;
+
+        temp.Clear();
+        temp.AddRange(ItemPickup.All);
+
+        foreach (var p in temp)
+        {
+            if (p == null) continue;
+            Vector3 to = p.transform.position - origin;
+            float dist = to.magnitude;
+            if (dist > range) continue;
+            if (dist > 0.8f && Vector3.Angle(fwd, to) > coneAngle) continue;
+
+            var rb = p.GetComponent<Rigidbody>();
+            if (rb != null && !rb.isKinematic) rb.isKinematic = true;
+
+            float speed = pullSpeed * Mathf.Lerp(1.6f, 0.6f, dist / range); // blíž = rychleji
+            p.transform.position = Vector3.MoveTowards(p.transform.position, origin, speed * Time.deltaTime);
+
+            if (dist <= collectDistance && Time.time >= nextCollect)
+            {
+                if (p.TryCollect(!rainedThisHold)) rainedThisHold = true;
+                nextCollect = Time.time + collectInterval;
+            }
+        }
+    }
+
+    private void BuildModel()
+    {
+        var cam = Camera.main;
+        if (cam == null) return;
+
+        var root = new GameObject("VacuumModel").transform;
+        root.SetParent(cam.transform, false);
+        root.localPosition = modelLocalPos;
+        root.localEulerAngles = modelLocalEuler;
+        model = root;
+
+        var red = new Color(0.85f, 0.15f, 0.15f);
+        var grey = new Color(0.55f, 0.58f, 0.62f);
+        var dark = new Color(0.12f, 0.12f, 0.14f);
+
+        MakePart(PrimitiveType.Cylinder, root, "Body", new Vector3(0, 0, 0), new Vector3(90, 0, 0), new Vector3(0.16f, 0.22f, 0.16f), red);
+        MakePart(PrimitiveType.Cube, root, "Tank", new Vector3(0, -0.04f, -0.22f), Vector3.zero, new Vector3(0.2f, 0.2f, 0.3f), grey);
+        MakePart(PrimitiveType.Cube, root, "Handle", new Vector3(0, 0.16f, -0.08f), Vector3.zero, new Vector3(0.05f, 0.18f, 0.05f), dark);
+        MakePart(PrimitiveType.Cylinder, root, "Neck", new Vector3(0, 0, 0.32f), new Vector3(90, 0, 0), new Vector3(0.09f, 0.12f, 0.09f), grey);
+        MakePart(PrimitiveType.Cylinder, root, "Mouth", new Vector3(0, 0, 0.46f), new Vector3(90, 0, 0), new Vector3(0.24f, 0.02f, 0.24f), dark);
+
+        nozzle = new GameObject("Nozzle").transform;
+        nozzle.SetParent(root, false);
+        nozzle.localPosition = new Vector3(0, 0, 0.5f);
+    }
+
+    /// <summary>Pomocná funkce pro skládání modelù z primitiv (bez collideru).</summary>
+    public static GameObject MakePart(PrimitiveType type, Transform parent, string name,
+                                      Vector3 pos, Vector3 euler, Vector3 scale, Color color)
+    {
+        var go = GameObject.CreatePrimitive(type);
+        go.name = name;
+        var col = go.GetComponent<Collider>();
+        if (col != null) Destroy(col);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = pos;
+        go.transform.localEulerAngles = euler;
+        go.transform.localScale = scale;
+        var r = go.GetComponent<Renderer>();
+        r.material.color = color;
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        return go;
+    }
+}

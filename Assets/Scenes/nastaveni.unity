@@ -568,13 +568,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4968c407a2a89034eba30eafa386c2f2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DynamicCookieSpawner
-  cookiePrefab: {fileID: 8316067860466095112, guid: b436fee32e3c0c240acff95c35347271, type: 3}
   player: {fileID: 4491014728085643119}
   maxActiveCookies: 4000
-  spawnRadius: 30
-  minRadius: 8
-  despawnRadius: 40
-  stepThreshold: 5
+  stepThreshold: 0.52
+  maxSpawnPerCheck: 250
+  dropHeight: 1.31
+  settleSeconds: 2
+  sinkTolerance: 0.15
   isSystemActive: 0
 --- !u!4 &326744710
 Transform:
@@ -2103,9 +2103,54 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::UpgradeManager
   upgradeUI: {fileID: 0}
   upgradeText: {fileID: 0}
-  baseInventoryCost: 5
+  upgrades:
+  - id: 0
+    displayName: "Roz\u0161\xED\u0159en\xED batohu"
+    baseCost: 2
+    costMultiplier: 2
+    maxLevel: 0
+    consumable: 0
+  - id: 1
+    displayName: "Rychl\xE9 ruce"
+    baseCost: 5
+    costMultiplier: 2
+    maxLevel: 5
+    consumable: 0
+  - id: 2
+    displayName: "V\u011Bt\u0161\xED ruce"
+    baseCost: 10
+    costMultiplier: 2.2
+    maxLevel: 5
+    consumable: 0
+  - id: 3
+    displayName: "V\xFDdr\u017E"
+    baseCost: 8
+    costMultiplier: 1.8
+    maxLevel: 10
+    consumable: 0
+  - id: 4
+    displayName: "Vysava\u010D na su\u0161enky"
+    baseCost: 500
+    costMultiplier: 1
+    maxLevel: 1
+    consumable: 0
+  - id: 5
+    displayName: "Sv\xEDtilna"
+    baseCost: 50
+    costMultiplier: 1
+    maxLevel: 1
+    consumable: 0
+  - id: 6
+    displayName: Baterie
+    baseCost: 10
+    costMultiplier: 1
+    maxLevel: 0
+    consumable: 1
   slotsPerUpgrade: 20
-  costMultiplier: 3
+  pickupCooldownBase: 1
+  pickupCooldownStep: 0.15
+  pickupCooldownMin: 0.1
+  staminaPerLevel: 25
 --- !u!4 &1337183483
 Transform:
   m_ObjectHideFlags: 0
@@ -2392,7 +2437,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 642a07ee7871a2e4a87698f7589099ba, type: 3}
   m_Name: 
   m_EditorClassIdentifier: '::'
-  startWeather: 2
+  startWeather: 0
   transitionSeconds: 12
   autoChange: 1
   changeEveryMinutes: {x: 3, y: 8}
@@ -2433,7 +2478,7 @@ MonoBehaviour:
     lightning: 1
     chance: 1
   rainArea: {x: 12, y: 1, z: 12}
-  player: {fileID: 0}
+  player: {fileID: 4491014728085643119}
   rainSpawnHeight: 7
   maxRainPerSecond: 2500
   rainColor: {r: 0.8, g: 0.85, b: 1, a: 0.35}
@@ -2513,7 +2558,20 @@ MonoBehaviour:
   cookieCount: 10000
   spawnPerFrame: 150
   spawnRadius: 50
+  minSpawnRadius: 5
   spawnHeight: 30
+  rainStaySeconds: 8
+  flyAwaySeconds: 1.5
+  flyAwayAcceleration: 25
+  groundMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  rayStartHeight: 100
+  rayLength: 300
+  maxHeightDiff: 15
+  despawnOutsideRadius: 1
+  despawnMargin: 5
+  despawnCheckInterval: 1
   prewarmPerFrame: 20
   freezeAfterSeconds: 6
   solverIterations: 3
@@ -2897,7 +2955,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3baaba495c6b59e4d845a5e917aa7e99, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PauseMenuUI
-  mainMenuScene: 0
+  mainMenuScene: MainMenu
   dimColor: {r: 0, g: 0, b: 0, a: 0.75}
   cardColor: {r: 0.105882354, g: 0.11372549, b: 0.16470589, a: 0.972549}
   rowColor: {r: 0.18039216, g: 0.19607843, b: 0.3137255, a: 1}
@@ -3643,6 +3701,7 @@ GameObject:
   - component: {fileID: 2468022018345057992}
   - component: {fileID: 5016987850146433944}
   - component: {fileID: 2969812384125127694}
+  - component: {fileID: 5016987850146433945}
   m_Layer: 0
   m_Name: BridgeStructures
   m_TagString: Untagged
@@ -4664,6 +4723,7 @@ GameObject:
   - component: {fileID: 6464439652184604828}
   - component: {fileID: 8253196692239373383}
   - component: {fileID: 3582818286611897765}
+  - component: {fileID: 8253196692239373384}
   m_Layer: 0
   m_Name: BridgeRailings
   m_TagString: Untagged
@@ -6551,6 +6611,28 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1168230325754977863}
   m_Mesh: {fileID: 1119964553747676405, guid: c60a259518c480d45b8fec193fa6d8de, type: 3}
+--- !u!64 &5016987850146433945
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1168230325754977863}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: 1119964553747676405, guid: c60a259518c480d45b8fec193fa6d8de, type: 3}
 --- !u!4 &5029615434843349568
 Transform:
   m_ObjectHideFlags: 0
@@ -8097,6 +8179,7 @@ GameObject:
   - component: {fileID: 8504407091715254828}
   - component: {fileID: 2608921484522251432}
   - component: {fileID: 1426269690295072612}
+  - component: {fileID: 8504407091715254829}
   m_Layer: 0
   m_Name: BridgeTrim
   m_TagString: Untagged
@@ -8626,6 +8709,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ItemPickup
   itemName: Cookies
   pickupDistance: 3
+  multiPickupRadius: 2
 --- !u!4 &8038264234628628774
 Transform:
   m_ObjectHideFlags: 0
@@ -8695,6 +8779,28 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2414700528035719766}
+  m_Mesh: {fileID: 2086610480954545239, guid: c60a259518c480d45b8fec193fa6d8de, type: 3}
+--- !u!64 &8253196692239373384
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2414700528035719766}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
   m_Mesh: {fileID: 2086610480954545239, guid: c60a259518c480d45b8fec193fa6d8de, type: 3}
 --- !u!33 &8264116275567077691
 MeshFilter:
@@ -9033,6 +9139,28 @@ Transform:
   m_Children: []
   m_Father: {fileID: 543450652964461642}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!64 &8504407091715254829
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7039139291577636520}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: -6691101560321358232, guid: c60a259518c480d45b8fec193fa6d8de, type: 3}
 --- !u!4 &8528096112833564292
 Transform:
   m_ObjectHideFlags: 0

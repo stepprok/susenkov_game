@@ -121,28 +121,43 @@ public class PauseMenuUI : MonoBehaviour
         menuWasOpenLastFrame = true; // ať Esc hned neotevře pauzu znovu
     }
 
-private void SaveGame()
-{
-    if (SaveManager.Instance != null) SaveManager.Instance.Save();
-}
+    private void SaveGame()
+    {
+        if (SaveManager.Instance != null) SaveManager.Instance.Save();
+        StartCoroutine(ShowSavedFeedback());
+    }
+
+    private System.Collections.IEnumerator ShowSavedFeedback()
+    {
+        const int saveRow = 1; // druhý řádek = "Uložit hru"
+        if (saveRow >= rowTexts.Count) yield break;
+
+        rowTexts[saveRow].text = "Uloženo ✓";
+        yield return new WaitForSecondsRealtime(1.2f);
+        rowTexts[saveRow].text = "Uložit hru";
+    }
 
     private void GoToMainMenu()
     {
         if (SaveManager.Instance != null) SaveManager.Instance.Save();
-    Time.timeScale = 1f;
+
         Time.timeScale = 1f;
         IsPaused = false;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
-        if (!string.IsNullOrEmpty(mainMenuScene)) SceneManager.LoadScene(mainMenuScene);
-        else SceneManager.LoadScene(0);
+
+        if (!string.IsNullOrEmpty(mainMenuScene)) LoadingScreen.Load(mainMenuScene);
+        else LoadingScreen.Load(0);
     }
+
 
     private void QuitGame()
     {
+        if (SaveManager.Instance != null) SaveManager.Instance.Save();
+
         Time.timeScale = 1f;
 #if UNITY_EDITOR
-        UnityEditor.EditorApplication.isPlaying = false;
+    UnityEditor.EditorApplication.isPlaying = false;
 #else
         Application.Quit();
 #endif

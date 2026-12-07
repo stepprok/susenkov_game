@@ -1,4 +1,5 @@
-﻿using TMPro;
+﻿using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -7,8 +8,8 @@ using UnityEngine.InputSystem.UI;
 #endif
 
 /// <summary>
-/// Programově vytvoří menu vylepšení: kruhový ukazatel levelu, peníze a kartu vylepšení,
-/// a napojí ho na UpgradeManager. Ovládání (U, Esc, Enter) zůstává v UpgradeManageru.
+/// Programově vytvoří menu vylepšení: kruhový ukazatel levelu, peníze a seznam vylepšení,
+/// a napojí ho na UpgradeManager. Ovládání (U, Esc, Enter, šipky) zůstává v UpgradeManageru.
 ///
 /// Použití: přidej skript na libovolný GameObject ve scéně.
 /// </summary>
@@ -34,12 +35,16 @@ public class UpgradeUI : MonoBehaviour
     [SerializeField] private Color trackColor = new Color32(0xFF, 0xFF, 0xFF, 28);
     [SerializeField] private Color disabledBuy = new Color32(0x4A, 0x4D, 0x66, 255);
 
+    // řádek jednoho vylepšení
+    private class Row { public Image border; public TextMeshProUGUI title, sub, price; }
+    private readonly List<Row> rows = new List<Row>();
+
     // UI reference
     private GameObject overlay;
     private Image ringFill;
     private Image buyImage;
     private TextMeshProUGUI levelNumber, progressText, bannerText, moneyText;
-    private TextMeshProUGUI subtitleText, priceText, messageText;
+    private TextMeshProUGUI messageText;
     private Sprite rounded, ringSprite, coinIcon, backpackIcon;
     private UpgradeManager um;
 
@@ -55,8 +60,9 @@ public class UpgradeUI : MonoBehaviour
 
     // cache pro překreslení textů
     private bool needsRefresh = true;
-    private float lastMoney = -1f, lastCost = -1f;
-    private int lastCapacity = -1, lastTotal = -1, lastShownLevel = -1;
+    private float lastMoney = -1f;
+    private int lastVersion = -1;
+    private int lastShownLevel = -1;
 
     private static readonly Color Clear = new Color(0, 0, 0, 0);
 
@@ -66,6 +72,9 @@ public class UpgradeUI : MonoBehaviour
 
     private void Awake()
     {
+        // UI se staví podle počtu upgradů, proto musí um existovat před Build()
+        um = FindFirstObjectByType<UpgradeManager>();
+
         rounded = CreateRoundedSprite(64, 16);
         ringSprite = CreateRingSprite(256, 0.80f, 0.98f);
         coinIcon = MakeIcon(96, CoinShader);
@@ -87,7 +96,7 @@ public class UpgradeUI : MonoBehaviour
 
     private void Link()
     {
-        um = FindFirstObjectByType<UpgradeManager>();
+        if (um == null) um = FindFirstObjectByType<UpgradeManager>();
         if (um == null)
         {
             Debug.LogWarning("UpgradeUI: ve scéně není UpgradeManager.");
@@ -111,7 +120,7 @@ public class UpgradeUI : MonoBehaviour
     }
 
     private void HandlePurchased() => ShowMessage("Vylepšeno!", goodColor);
-    private void HandleFailed() => ShowMessage("Nemáš dost peněz", badColor);
+    private void HandleFailed() => ShowMessage(um.LastFailReason, badColor);
 
     private void ShowMessage(string text, Color color)
     {
@@ -129,7 +138,7 @@ public class UpgradeUI : MonoBehaviour
         if (overlay == null || um == null) return;
         if (!overlay.activeInHierarchy) { wasOpen = false; return; }
 
-        int total = um.InventoryUpgradeLevel;
+        int total = um.TotalPurchased;
         int n = Mathf.Max(1, upgradesPerLevel);
         int targetLevel = 1 + total / n;
         float targetFill = (total % n) / (float)n;
@@ -211,24 +220,41 @@ public class UpgradeUI : MonoBehaviour
     {
         var inv = InventoryManager.Instance;
         float money = inv != null ? inv.money : 0f;
-        int capacity = inv != null ? inv.capacity : 0;
-        float cost = um.GetCurrentUpgradeCost();
 
-        if (!needsRefresh && Mathf.Approximately(money, lastMoney) && Mathf.Approximately(cost, lastCost)
-            && capacity == lastCapacity && total == lastTotal)
-            return;
-
+        if (!needsRefresh && Mathf.Approximately(money, lastMoney) && um.Version == lastVersion) return;
         needsRefresh = false;
-        lastMoney = money; lastCost = cost; lastCapacity = capacity; lastTotal = total;
-
-        bool canAfford = money >= cost;
+        lastMoney = money;
+        lastVersion = um.Version;
 
         moneyText.text = $"{money:F2} $";
-        subtitleText.text = $"Kapacita {capacity}  →  {capacity + um.slotsPerUpgrade} slotů";
-        priceText.text = $"{cost:F2} $";
-        priceText.color = canAfford ? goodColor : badColor;
-        buyImage.color = canAfford ? accentColor : disabledBuy;
         progressText.text = $"{total % n} / {n} vylepšení do dalšího levelu";
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var d = um.Defs[i];
+            var row = rows[i];
+            bool maxed = um.IsMaxed(i);
+            bool unlocked = um.IsUnlocked(i);
+            int lvl = um.GetLevel(d.id);
+
+            string lvlTxt = d.consumable || d.maxLevel == 1 ? "" :
+                            d.maxLevel > 0 ? $"  (Lv {lvl}/{d.maxLevel})" : $"  (Lv {lvl})";
+            row.title.text = d.displayName + lvlTxt;
+            row.sub.text = um.GetDescription(i);
+
+            if (maxed) { row.price.text = "KOUPENO"; row.price.color = mutedColor; }
+            else
+            {
+                row.price.text = $"{um.GetCost(i):F2} $";
+                row.price.color = !unlocked ? mutedColor : (money >= um.GetCost(i) ? goodColor : badColor);
+            }
+
+            var b = accentColor; b.a = i == um.SelectedIndex ? 1f : 0f;
+            row.border.color = b;
+        }
+
+        int sel = um.SelectedIndex;
+        buyImage.color = um.CanBuy(sel) ? accentColor : disabledBuy;
     }
 
     // ------------------------------------------------------------------
@@ -255,7 +281,7 @@ public class UpgradeUI : MonoBehaviour
         var card = NewUI("Card", overlay.transform);
         var cardRt = card.GetComponent<RectTransform>();
         cardRt.anchorMin = cardRt.anchorMax = cardRt.pivot = new Vector2(0.5f, 0.5f);
-        cardRt.sizeDelta = new Vector2(1140, 660);
+        cardRt.sizeDelta = new Vector2(1140, 1040);
         SetRounded(card.AddComponent<Image>(), cardColor);
         VLG(card, 18, new RectOffset(32, 32, 28, 22), TextAnchor.UpperLeft, true);
 
@@ -278,7 +304,7 @@ public class UpgradeUI : MonoBehaviour
         BuildUpgradeColumn(body.transform);
 
         var footer = Text(card.transform,
-            $"<color=#{Hex(accentColor)}>[Enter]</color> koupit     <color=#{Hex(accentColor)}>[U]</color> / <color=#{Hex(accentColor)}>[Esc]</color> zavřít",
+            $"<color=#{Hex(accentColor)}>[↑/↓]</color> vybrat     <color=#{Hex(accentColor)}>[Enter]</color> koupit     <color=#{Hex(accentColor)}>[U]</color> / <color=#{Hex(accentColor)}>[Esc]</color> zavřít",
             24, mutedColor, FontStyles.Normal, TextAlignmentOptions.Center);
         footer.gameObject.AddComponent<LayoutElement>().preferredHeight = 34;
     }
@@ -372,7 +398,7 @@ public class UpgradeUI : MonoBehaviour
         var col = NewUI("UpgradeColumn", parent);
         SetRounded(col.AddComponent<Image>(), columnColor);
         col.AddComponent<LayoutElement>().flexibleWidth = 1;
-        VLG(col, 20, new RectOffset(28, 28, 24, 24), TextAnchor.UpperLeft, true);
+        VLG(col, 10, new RectOffset(28, 28, 24, 24), TextAnchor.UpperLeft, true);
 
         var heading = Text(col.transform, "CO VYLEPŠIT", 30, accentColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
         heading.characterSpacing = 6;
@@ -381,47 +407,9 @@ public class UpgradeUI : MonoBehaviour
         line.AddComponent<Image>().color = new Color(accentColor.r, accentColor.g, accentColor.b, 0.45f);
         line.AddComponent<LayoutElement>().preferredHeight = 2;
 
-        // --- karta vylepšení (zlatý rámeček) ---
-        var border = NewUI("ItemBorder", col.transform);
-        SetRounded(border.AddComponent<Image>(), accentColor);
-        var ble = border.AddComponent<LayoutElement>();
-        ble.minHeight = ble.preferredHeight = 140;
-
-        var inner = NewUI("Item", border.transform);
-        var irt = inner.GetComponent<RectTransform>();
-        irt.anchorMin = Vector2.zero;
-        irt.anchorMax = Vector2.one;
-        irt.offsetMin = new Vector2(3, 3);
-        irt.offsetMax = new Vector2(-3, -3);
-        SetRounded(inner.AddComponent<Image>(), itemColor);
-
-        var ih = inner.AddComponent<HorizontalLayoutGroup>();
-        ih.padding = new RectOffset(22, 22, 14, 14);
-        ih.spacing = 20;
-        ih.childAlignment = TextAnchor.MiddleLeft;
-        ih.childControlWidth = true;
-        ih.childControlHeight = true;
-        ih.childForceExpandWidth = false;
-        ih.childForceExpandHeight = false;
-
-        Icon(inner.transform, backpackIcon, 84);
-
-        var texts = NewUI("Texts", inner.transform);
-        texts.AddComponent<LayoutElement>().flexibleWidth = 1;
-        VLG(texts, 6, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleLeft, true);
-        Text(texts.transform, "Rozšíření batohu", 32, textColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
-        subtitleText = Text(texts.transform, "", 26, mutedColor, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
-
-        var price = NewUI("Price", inner.transform);
-        var pr = price.AddComponent<HorizontalLayoutGroup>();
-        pr.spacing = 8;
-        pr.childAlignment = TextAnchor.MiddleRight;
-        pr.childControlWidth = true;
-        pr.childControlHeight = true;
-        pr.childForceExpandWidth = false;
-        pr.childForceExpandHeight = false;
-        Icon(price.transform, coinIcon, 38);
-        priceText = Text(price.transform, "", 34, goodColor, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+        rows.Clear();
+        int count = um != null ? um.Defs.Count : 0;
+        for (int i = 0; i < count; i++) BuildRow(col.transform, i);
 
         // místo pro další vylepšení do budoucna
         var spacer = NewUI("Spacer", col.transform);
@@ -452,9 +440,7 @@ public class UpgradeUI : MonoBehaviour
 
         var btn = buy.AddComponent<Button>();
         btn.targetGraphic = buyImage;
-        var nav = btn.navigation;
-        nav.mode = Navigation.Mode.None;
-        btn.navigation = nav;
+        var nav = btn.navigation; nav.mode = Navigation.Mode.None; btn.navigation = nav;
         var cb = btn.colors;
         cb.normalColor = Color.white;
         cb.highlightedColor = new Color(0.86f, 0.86f, 0.86f, 1f);
@@ -463,7 +449,7 @@ public class UpgradeUI : MonoBehaviour
         btn.colors = cb;
         btn.onClick.AddListener(() =>
         {
-            if (um != null) um.BuyInventoryUpgrade();
+            if (um != null) um.BuySelected();
             // aby Enter nespouštěl tlačítko podruhé
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         });
@@ -472,6 +458,61 @@ public class UpgradeUI : MonoBehaviour
             FontStyles.Bold, TextAlignmentOptions.Center);
         buyLabel.characterSpacing = 4;
         Stretch(buyLabel.rectTransform);
+    }
+
+    private void BuildRow(Transform parent, int index)
+    {
+        var border = NewUI("Row" + index, parent);
+        var bimg = border.AddComponent<Image>();
+        SetRounded(bimg, accentColor);
+        var ble = border.AddComponent<LayoutElement>();
+        ble.minHeight = ble.preferredHeight = 76;
+
+        // klik na řádek ho vybere
+        var btn = border.AddComponent<Button>();
+        btn.targetGraphic = bimg;
+        btn.transition = Selectable.Transition.None;
+        var nav = btn.navigation; nav.mode = Navigation.Mode.None; btn.navigation = nav;
+        int idx = index;
+        btn.onClick.AddListener(() =>
+        {
+            if (um != null) um.Select(idx);
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+        });
+
+        var inner = NewUI("Item", border.transform);
+        var irt = inner.GetComponent<RectTransform>();
+        irt.anchorMin = Vector2.zero; irt.anchorMax = Vector2.one;
+        irt.offsetMin = new Vector2(3, 3); irt.offsetMax = new Vector2(-3, -3);
+        SetRounded(inner.AddComponent<Image>(), itemColor);
+
+        var ih = inner.AddComponent<HorizontalLayoutGroup>();
+        ih.padding = new RectOffset(20, 20, 8, 8);
+        ih.spacing = 16;
+        ih.childAlignment = TextAnchor.MiddleLeft;
+        ih.childControlWidth = true;
+        ih.childControlHeight = true;
+        ih.childForceExpandWidth = false;
+        ih.childForceExpandHeight = false;
+
+        var texts = NewUI("Texts", inner.transform);
+        texts.AddComponent<LayoutElement>().flexibleWidth = 1;
+        VLG(texts, 2, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleLeft, true);
+        var title = Text(texts.transform, "", 28, textColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
+        var sub = Text(texts.transform, "", 21, mutedColor, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
+
+        var price = NewUI("Price", inner.transform);
+        var pr = price.AddComponent<HorizontalLayoutGroup>();
+        pr.spacing = 8;
+        pr.childAlignment = TextAnchor.MiddleRight;
+        pr.childControlWidth = true;
+        pr.childControlHeight = true;
+        pr.childForceExpandWidth = false;
+        pr.childForceExpandHeight = false;
+        Icon(price.transform, coinIcon, 32);
+        var priceText = Text(price.transform, "", 28, goodColor, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+
+        rows.Add(new Row { border = bimg, title = title, sub = sub, price = priceText });
     }
 
     private static void EnsureEventSystem()
