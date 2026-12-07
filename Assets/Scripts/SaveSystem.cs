@@ -36,6 +36,8 @@ public class SaveData
     public int day = 1;
     public bool hasWeather;
     public int weather;
+
+    
 }
 
 public class SaveManager : MonoBehaviour
@@ -57,7 +59,7 @@ public class SaveManager : MonoBehaviour
 
     private string folder;
     private bool loading;
-    private string FilePath => Path.Combine(folder, fileName);
+    private string FilePath => Path.Combine(folder, PlayerProfile.SaveFileName);
     public bool HasSave => File.Exists(FilePath);
 
     void Awake()

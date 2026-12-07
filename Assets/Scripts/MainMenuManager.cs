@@ -1,6 +1,7 @@
 using System.IO;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 public class MainMenuManager : MonoBehaviour
 {
@@ -12,33 +13,74 @@ public class MainMenuManager : MonoBehaviour
     [Tooltip("Když ho přetáhneš sem, skryje se, pokud neexistuje save.")]
     public GameObject continueButton;
 
+    [Header("Účet")]
+    [Tooltip("Když prázdné, najde se ve scéně.")]
+    public AccountManager accountManager;
+    [Tooltip("Vlastní tlačítko. Když prázdné, vytvoří se automaticky v pravém horním rohu menu.")]
+    public Button accountButton;
+    [Tooltip("Bez přihlášení nejde Hrát ani Pokračovat.")]
+    public bool requireAccount = true;
+
     [Header("Scéna hry")]
     [Tooltip("Když je prázdné, načte se další scéna v Build Profiles.")]
     public string gameScene = "nastaveni";
 
-    private static string SavePath =>
-        Path.Combine(Application.persistentDataPath, "Saves", "save1.json");
+    private Text accountButtonText;
+
+    private static string SavePath => PlayerProfile.SavePath;
 
     private void Start()
-    {
-        Time.timeScale = 1f;
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
+{
+    PlayerProfile.LoadLast();
+    Time.timeScale = 1f;
+    Cursor.lockState = CursorLockMode.None;
+    Cursor.visible = true;
 
-        if (mainMenuCanvas != null) mainMenuCanvas.SetActive(true);
-        if (settingsCanvas != null) settingsCanvas.SetActive(false);
+    if (mainMenuCanvas != null) mainMenuCanvas.SetActive(true);
+    if (settingsCanvas != null) settingsCanvas.SetActive(false);
+
+    if (accountManager == null) accountManager = FindFirstObjectByType<AccountManager>();
+    RefreshContinueButton();
+}
+
+    // ------------------------------------------------ ÚČET
+    public void OpenAccount()
+{
+    if (accountManager == null)
+    {
+        Debug.LogWarning("MainMenuManager: ve scéně chybí AccountManager.");
+        return;
+    }
+    if (PlayerProfile.IsSet) accountManager.OpenProfile();
+    else accountManager.OpenPanel();
+}
+
+    public void RefreshContinueButton()
+    {
         if (continueButton != null) continueButton.SetActive(File.Exists(SavePath));
+        if (accountButtonText != null)
+            accountButtonText.text = PlayerProfile.IsSet ? PlayerProfile.Nickname.ToUpperInvariant() : "PŘIHLÁSIT SE";
     }
 
+    private bool CheckAccount()
+    {
+        if (!requireAccount || PlayerProfile.IsSet) return true;
+        OpenAccount();
+        return false;
+    }
+
+    // ------------------------------------------------ HRA
     public void PlayGame()
     {
+        if (!CheckAccount()) return;
         SaveManager.LoadOnStart = false;
-        if (File.Exists(SavePath)) File.Delete(SavePath);
+        if (File.Exists(SavePath)) File.Delete(SavePath);   // smaže jen save aktuálního účtu
         LoadGameScene();
     }
 
     public void ContinueGame()
     {
+        if (!CheckAccount()) return;
         if (!File.Exists(SavePath)) return;
         SaveManager.LoadOnStart = true;
         LoadGameScene();
@@ -50,6 +92,7 @@ public class MainMenuManager : MonoBehaviour
         else LoadingScreen.Load(SceneManager.GetActiveScene().buildIndex + 1);
     }
 
+    // ------------------------------------------------ NASTAVENÍ
     public void OpenSettings()
     {
         if (SettingsManager.Instance != null)

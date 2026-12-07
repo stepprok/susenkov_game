@@ -14,7 +14,7 @@ public class SettingsManager : MonoBehaviour
     public static SettingsManager Instance;
 
     [Header("Panely")]
-    [Tooltip("Starý settings canvas. Zùstane zapnutý kvùli pozadí, ovládací prvky na nìm se schovají.")]
+    [Tooltip("Starï¿½ settings canvas. Zï¿½stane zapnutï¿½ kvï¿½li pozadï¿½, ovlï¿½dacï¿½ prvky na nï¿½m se schovajï¿½.")]
     public GameObject settingsCanvas;
     public GameObject mainMenuCanvas;
 
@@ -30,7 +30,7 @@ public class SettingsManager : MonoBehaviour
     [SerializeField] private Color darkText = new Color32(0x1B, 0x1D, 0x2A, 255);
 
     // ------------------------------------------------------------------
-    // Data nastavení (statická, aby šla aplikovat i ve høe bez tohoto objektu)
+    // Data nastavenï¿½ (statickï¿½, aby ï¿½la aplikovat i ve hï¿½e bez tohoto objektu)
     // ------------------------------------------------------------------
 
     private class Opt
@@ -38,13 +38,13 @@ public class SettingsManager : MonoBehaviour
         public string id, label;
         public int group;
         public string[] names;
-        public float[] vals;   // skuteèné hodnoty (když null, používá se index)
-        public int[] preset;   // index pro každou pøedvolbu 0..4 (null = nepatøí do pøedvoleb)
+        public float[] vals;   // skuteï¿½nï¿½ hodnoty (kdyï¿½ null, pouï¿½ï¿½vï¿½ se index)
+        public int[] preset;   // index pro kaï¿½dou pï¿½edvolbu 0..4 (null = nepatï¿½ï¿½ do pï¿½edvoleb)
         public Opt(string id, string label, int group, string[] names, float[] vals, int[] preset)
         { this.id = id; this.label = label; this.group = group; this.names = names; this.vals = vals; this.preset = preset; }
     }
 
-    private static readonly string[] PresetNames = { "Very Low", "Low", "Medium", "High", "Ultra High", "Vlastní" };
+    private static readonly string[] PresetNames = { "Very Low", "Low", "Medium", "High", "Ultra High", "Vlastnï¿½" };
     private const int CustomPreset = 5;
     private const int DefaultPreset = 3;
 
@@ -59,8 +59,8 @@ public class SettingsManager : MonoBehaviour
 
         var list = new List<Opt>();
 
-        // --- Obecné (group 0) ---
-        list.Add(new Opt("preset", "Pøedvolba", 0, PresetNames, null, null));
+        // --- Obecnï¿½ (group 0) ---
+        list.Add(new Opt("preset", "Pï¿½edvolba", 0, PresetNames, null, null));
 
         resList.Clear();
         var resNames = new List<string>();
@@ -74,8 +74,8 @@ public class SettingsManager : MonoBehaviour
             resList.Add(new Vector2Int(Screen.width, Screen.height));
             resNames.Add(Screen.width + " x " + Screen.height);
         }
-        list.Add(new Opt("res", "Rozlišení", 0, resNames.ToArray(), null, null));
-        list.Add(new Opt("full", "Režim", 0, new[] { "Okno", "Celá obrazovka" }, null, null));
+        list.Add(new Opt("res", "Rozliï¿½enï¿½", 0, resNames.ToArray(), null, null));
+        list.Add(new Opt("full", "Reï¿½im", 0, new[] { "Okno", "Celï¿½ obrazovka" }, null, null));
         list.Add(new Opt("vsync", "VSync", 0, new[] { "Vypnuto", "Zapnuto" }, null, new[] { 0, 0, 1, 1, 1 }));
         list.Add(new Opt("fps", "Limit FPS", 0, new[] { "30", "60", "90", "120", "144", "Bez limitu" },
             new float[] { 30, 60, 90, 120, 144, -1 }, new[] { 1, 1, 2, 3, 5 }));
@@ -85,27 +85,27 @@ public class SettingsManager : MonoBehaviour
         list.Add(new Opt("vol", "Hlasitost", 0, volNames, volVals, null));
 
         // --- Grafika (group 1) ---
-        list.Add(new Opt("shDist", "Vzdálenost stínù", 1, new[] { "Vypnuto", "25 m", "50 m", "100 m", "150 m" },
+        list.Add(new Opt("shDist", "Vzdï¿½lenost stï¿½nï¿½", 1, new[] { "Vypnuto", "25 m", "50 m", "100 m", "150 m" },
             new float[] { 0, 25, 50, 100, 150 }, new[] { 0, 1, 2, 3, 4 }));
-        list.Add(new Opt("shRes", "Kvalita stínù", 1, new[] { "Nízká", "Støední", "Vysoká", "Velmi vysoká" },
+        list.Add(new Opt("shRes", "Kvalita stï¿½nï¿½", 1, new[] { "Nï¿½zkï¿½", "Stï¿½ednï¿½", "Vysokï¿½", "Velmi vysokï¿½" },
             null, new[] { 0, 0, 1, 2, 3 }));
-        list.Add(new Opt("aa", "Vyhlazování hran", 1, new[] { "Vypnuto", "2x", "4x", "8x" },
+        list.Add(new Opt("aa", "Vyhlazovï¿½nï¿½ hran", 1, new[] { "Vypnuto", "2x", "4x", "8x" },
             new float[] { 0, 2, 4, 8 }, new[] { 0, 0, 1, 2, 3 }));
-        list.Add(new Opt("tex", "Kvalita textur", 1, new[] { "Plná", "1/2", "1/4", "1/8" },
+        list.Add(new Opt("tex", "Kvalita textur", 1, new[] { "Plnï¿½", "1/2", "1/4", "1/8" },
             null, new[] { 3, 2, 1, 0, 0 }));
-        list.Add(new Opt("aniso", "Anizotropní filtr", 1, new[] { "Vypnuto", "Zapnuto", "Vynucené" },
+        list.Add(new Opt("aniso", "Anizotropnï¿½ filtr", 1, new[] { "Vypnuto", "Zapnuto", "Vynucenï¿½" },
             null, new[] { 0, 0, 1, 1, 2 }));
-        list.Add(new Opt("lod", "Detaily objektù (LOD)", 1, new[] { "0.5", "0.75", "1", "1.5", "2" },
+        list.Add(new Opt("lod", "Detaily objektï¿½ (LOD)", 1, new[] { "0.5", "0.75", "1", "1.5", "2" },
             new float[] { 0.5f, 0.75f, 1f, 1.5f, 2f }, new[] { 0, 1, 2, 3, 4 }));
 
-        // --- Svìt a výkon (group 2) ---
+        // --- Svï¿½t a vï¿½kon (group 2) ---
         list.Add(new Opt("view", "Dohlednost", 2, new[] { "150 m", "250 m", "400 m", "700 m", "1000 m" },
             new float[] { 150, 250, 400, 700, 1000 }, new[] { 0, 1, 2, 3, 4 }));
-        list.Add(new Opt("npc", "Poèet NPC", 2, new[] { "5", "15", "30", "50", "80" },
+        list.Add(new Opt("npc", "Poï¿½et NPC", 2, new[] { "5", "15", "30", "50", "80" },
             new float[] { 5, 15, 30, 50, 80 }, new[] { 0, 1, 2, 3, 4 }));
-        list.Add(new Opt("cookies", "Sušenky na zemi", 2, new[] { "30", "60", "100", "150", "250" },
+        list.Add(new Opt("cookies", "Suï¿½enky na zemi", 2, new[] { "30", "60", "100", "150", "250" },
             new float[] { 30, 60, 100, 150, 250 }, new[] { 0, 1, 2, 3, 4 }));
-        list.Add(new Opt("rain", "Intenzita deštì", 2, new[] { "Minimální", "Nízká", "Støední", "Vysoká", "Maximální" },
+        list.Add(new Opt("rain", "Intenzita deï¿½tï¿½", 2, new[] { "Minimï¿½lnï¿½", "Nï¿½zkï¿½", "Stï¿½ednï¿½", "Vysokï¿½", "Maximï¿½lnï¿½" },
             new float[] { 500, 2000, 4000, 6000, 8000 }, new[] { 0, 1, 2, 3, 4 }));
 
         opts = list;
@@ -188,7 +188,7 @@ public class SettingsManager : MonoBehaviour
         cur[0] = p;
     }
 
-    /// <summary>Použije všechna nastavení. Volá se pøi startu, pøi naètení scény i po každé zmìnì.</summary>
+    /// <summary>Pouï¿½ije vï¿½echna nastavenï¿½. Volï¿½ se pï¿½i startu, pï¿½i naï¿½tenï¿½ scï¿½ny i po kaï¿½dï¿½ zmï¿½nï¿½.</summary>
     public static void ApplyAll()
     {
         EnsureLoaded();
@@ -214,9 +214,12 @@ public class SettingsManager : MonoBehaviour
         if (Screen.width != r.x || Screen.height != r.y || Screen.fullScreen != full)
             Screen.SetResolution(r.x, r.y, full ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed);
 
-        // vìci ve høe (když ve scénì nejsou, pøeskoèí se)
+        // vï¿½ci ve hï¿½e (kdyï¿½ ve scï¿½nï¿½ nejsou, pï¿½eskoï¿½ï¿½ se)
         var cam = Camera.main;
         if (cam != null) cam.farClipPlane = F("view");
+
+        var cull = FindFirstObjectByType<DistanceRenderCulling>();
+if (cull != null) cull.SetDistance(F("view"));
 
         var npc = FindFirstObjectByType<NPCSpawner>();
         if (npc != null) npc.SetMaxNPCs((int)F("npc"));
@@ -256,7 +259,7 @@ public class SettingsManager : MonoBehaviour
             Close();
     }
 
-    /// <summary>Schová staré ovládací prvky na starém canvasu, aby zùstalo jen pozadí.</summary>
+    /// <summary>Schovï¿½ starï¿½ ovlï¿½dacï¿½ prvky na starï¿½m canvasu, aby zï¿½stalo jen pozadï¿½.</summary>
     private void HideOldControls()
     {
         if (oldControlsHidden || settingsCanvas == null) return;
@@ -272,8 +275,8 @@ public class SettingsManager : MonoBehaviour
     {
         if (settingsCanvas != null)
         {
-            settingsCanvas.SetActive(true);   // pozadí zùstane vidìt
-            HideOldControls();                // staré prvky se schovají
+            settingsCanvas.SetActive(true);   // pozadï¿½ zï¿½stane vidï¿½t
+            HideOldControls();                // starï¿½ prvky se schovajï¿½
         }
         if (mainMenuCanvas != null) mainMenuCanvas.SetActive(false);
         panel.SetActive(true);
@@ -290,7 +293,7 @@ public class SettingsManager : MonoBehaviour
         if (mainMenuCanvas != null) mainMenuCanvas.SetActive(true);
     }
 
-    public void BackToMainMenu() => Close(); // kvùli starým tlaèítkùm
+    public void BackToMainMenu() => Close(); // kvï¿½li starï¿½m tlaï¿½ï¿½tkï¿½m
 
     private void Change(int i, int delta)
     {
@@ -350,7 +353,7 @@ public class SettingsManager : MonoBehaviour
         card.AddComponent<Image>().color = cardColor;
         VLG(card, 16, new RectOffset(36, 36, 28, 24), TextAnchor.UpperLeft, true);
 
-        var title = Text(card.transform, "NASTAVENÍ", 46, accentColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
+        var title = Text(card.transform, "NASTAVENï¿½", 46, accentColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
         title.characterSpacing = 8;
         title.gameObject.AddComponent<LayoutElement>().preferredHeight = 64;
 
@@ -367,7 +370,7 @@ public class SettingsManager : MonoBehaviour
         bh.childForceExpandWidth = true;
         bh.childForceExpandHeight = true;
 
-        string[] groupNames = { "OBECNÉ", "GRAFIKA", "SVÌT A VÝKON" };
+        string[] groupNames = { "OBECNï¿½", "GRAFIKA", "SVï¿½T A Vï¿½KON" };
         var columns = new Transform[3];
         for (int g = 0; g < 3; g++)
         {
@@ -384,7 +387,7 @@ public class SettingsManager : MonoBehaviour
         valueTexts = new TextMeshProUGUI[opts.Count];
         for (int i = 0; i < opts.Count; i++) BuildRow(columns[opts[i].group], i);
 
-        // spodní lišta
+        // spodnï¿½ liï¿½ta
         var bottom = NewUI("Bottom", card.transform);
         bottom.AddComponent<LayoutElement>().preferredHeight = 70;
         var bt = bottom.AddComponent<HorizontalLayoutGroup>();
@@ -395,11 +398,11 @@ public class SettingsManager : MonoBehaviour
         bt.childForceExpandWidth = false;
         bt.childForceExpandHeight = false;
 
-        MakeButton(bottom.transform, "VÝCHOZÍ (High)", 300, () => { SetPreset(DefaultPreset); ApplyAll(); Save(); RefreshAll(); });
-        MakeButton(bottom.transform, "ZPÌT", 300, Close);
+        MakeButton(bottom.transform, "Vï¿½CHOZï¿½ (High)", 300, () => { SetPreset(DefaultPreset); ApplyAll(); Save(); RefreshAll(); });
+        MakeButton(bottom.transform, "ZPï¿½T", 300, Close);
 
         var hint = Text(card.transform,
-            $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[Esc]</color> zpìt     Zmìny se použijí hned. Pøedvolba se pøepne na \"Vlastní\", když nìco upravíš ruènì.",
+            $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[Esc]</color> zpï¿½t     Zmï¿½ny se pouï¿½ijï¿½ hned. Pï¿½edvolba se pï¿½epne na \"Vlastnï¿½\", kdyï¿½ nï¿½co upravï¿½ ruï¿½nï¿½.",
             22, mutedColor, FontStyles.Normal, TextAlignmentOptions.Center);
         hint.gameObject.AddComponent<LayoutElement>().preferredHeight = 32;
     }
@@ -512,7 +515,7 @@ public class SettingsManager : MonoBehaviour
     }
 }
 
-/// <summary>Vytvoøí se sám pøi startu hry a po každém naètení scény znovu použije uložené nastavení.</summary>
+/// <summary>Vytvoï¿½ï¿½ se sï¿½m pï¿½i startu hry a po kaï¿½dï¿½m naï¿½tenï¿½ scï¿½ny znovu pouï¿½ije uloï¿½enï¿½ nastavenï¿½.</summary>
 public class SettingsApplier : MonoBehaviour
 {
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -533,7 +536,7 @@ public class SettingsApplier : MonoBehaviour
 
     private void OnLoaded(Scene s, LoadSceneMode m) { StartCoroutine(ApplyLater()); }
 
-    // poèká, až dobìhnou Start() ostatních skriptù
+    // poï¿½kï¿½, aï¿½ dobï¿½hnou Start() ostatnï¿½ch skriptï¿½
     private IEnumerator ApplyLater()
     {
         yield return null;

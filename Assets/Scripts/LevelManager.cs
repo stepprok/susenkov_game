@@ -8,12 +8,12 @@ public class LevelManager : MonoBehaviour
     [Header("UI Elementy")]
     public TextMeshProUGUI levelText;
 
-    [Header("Nastavení levelu")]
+    [Header("Nastavenï¿½ levelu")]
     public int currentLevel = 1;
     public int upgradesPerLevel = 1;
 
-    [Header("HUD - název a dokonèení úrovnì")]
-    public string levelName = "Tutoriál";
+    [Header("HUD - nï¿½zev a dokonï¿½enï¿½ ï¿½rovnï¿½")]
+    public string levelName = "Tutoriï¿½l";
     public int upgradesToComplete = 10;
 
     private int totalUpgradesBought = 0;
@@ -37,10 +37,10 @@ public class LevelManager : MonoBehaviour
         totalUpgradesBought++;
         RecalculateLevel();
         UpdateLevelUI();
-        Debug.Log($"Level zvýšen! Celkem upgradù: {totalUpgradesBought}, Aktuální Level: {currentLevel}");
+        Debug.Log($"Level zvï¿½ï¿½en! Celkem upgradï¿½: {totalUpgradesBought}, Aktuï¿½lnï¿½ Level: {currentLevel}");
     }
 
-    /// <summary>Používá SaveManager po naètení hry.</summary>
+    /// <summary>Pouï¿½ï¿½vï¿½ SaveManager po naï¿½tenï¿½ hry.</summary>
     public void SetProgress(int upgradesBought)
     {
         totalUpgradesBought = Mathf.Max(0, upgradesBought);
