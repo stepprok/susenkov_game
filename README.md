@@ -10,8 +10,6 @@ Hráč se pohybuje po městě, sbírá roztroušené sušenky, plní úkoly pro 
 
 Stáhni ZIP z přílohy vydané verze, rozbal ho a spusť soubor `.exe`.
 
-[Repozitář projektu na GitHubu](https://github.com/stepprok/susenkov_game)
-
 ## Hra
 Po útoku na továrny, kde se vyrábějí slavné Sušenkovské sušenky, se sušenky rozletěly po celém městě. Je na hráči, aby je všechny posbíral.
 
