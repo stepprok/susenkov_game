@@ -14,9 +14,13 @@ public class SettingsManager : MonoBehaviour
     public static SettingsManager Instance;
 
     [Header("Panely")]
-    [Tooltip("Star� settings canvas. Z�stane zapnut� kv�li pozad�, ovl�dac� prvky na n�m se schovaj�.")]
+    [Tooltip("Starý settings canvas. Zůstane zapnutý kvůli pozadí, ovládací prvky na něm se schovají.")]
     public GameObject settingsCanvas;
     public GameObject mainMenuCanvas;
+
+    [Header("Písmo")]
+    [Tooltip("TMP font s českými znaky. Když zůstane prázdný, použije se výchozí.")]
+    [SerializeField] private TMP_FontAsset font;
 
     [Header("Barvy")]
     [SerializeField] private Color dimColor = new Color(0f, 0f, 0f, 0.78f);
@@ -30,7 +34,7 @@ public class SettingsManager : MonoBehaviour
     [SerializeField] private Color darkText = new Color32(0x1B, 0x1D, 0x2A, 255);
 
     // ------------------------------------------------------------------
-    // Data nastaven� (statick�, aby �la aplikovat i ve h�e bez tohoto objektu)
+    // Data nastavení (statická, aby šla aplikovat i ve hře bez tohoto objektu)
     // ------------------------------------------------------------------
 
     private class Opt
@@ -38,13 +42,13 @@ public class SettingsManager : MonoBehaviour
         public string id, label;
         public int group;
         public string[] names;
-        public float[] vals;   // skute�n� hodnoty (kdy� null, pou��v� se index)
-        public int[] preset;   // index pro ka�dou p�edvolbu 0..4 (null = nepat�� do p�edvoleb)
+        public float[] vals;   // skutečné hodnoty (když null, používá se index)
+        public int[] preset;   // index pro každou předvolbu 0..4 (null = nepatří do předvoleb)
         public Opt(string id, string label, int group, string[] names, float[] vals, int[] preset)
         { this.id = id; this.label = label; this.group = group; this.names = names; this.vals = vals; this.preset = preset; }
     }
 
-    private static readonly string[] PresetNames = { "Very Low", "Low", "Medium", "High", "Ultra High", "Vlastn�" };
+    private static readonly string[] PresetNames = { "Very Low", "Low", "Medium", "High", "Ultra High", "Vlastní" };
     private const int CustomPreset = 5;
     private const int DefaultPreset = 3;
 
@@ -59,8 +63,8 @@ public class SettingsManager : MonoBehaviour
 
         var list = new List<Opt>();
 
-        // --- Obecn� (group 0) ---
-        list.Add(new Opt("preset", "P�edvolba", 0, PresetNames, null, null));
+        // --- Obecné (group 0) ---
+        list.Add(new Opt("preset", "Předvolba", 0, PresetNames, null, null));
 
         resList.Clear();
         var resNames = new List<string>();
@@ -74,8 +78,8 @@ public class SettingsManager : MonoBehaviour
             resList.Add(new Vector2Int(Screen.width, Screen.height));
             resNames.Add(Screen.width + " x " + Screen.height);
         }
-        list.Add(new Opt("res", "Rozli�en�", 0, resNames.ToArray(), null, null));
-        list.Add(new Opt("full", "Re�im", 0, new[] { "Okno", "Cel� obrazovka" }, null, null));
+        list.Add(new Opt("res", "Rozlišení", 0, resNames.ToArray(), null, null));
+        list.Add(new Opt("full", "Režim", 0, new[] { "Okno", "Celá obrazovka" }, null, null));
         list.Add(new Opt("vsync", "VSync", 0, new[] { "Vypnuto", "Zapnuto" }, null, new[] { 0, 0, 1, 1, 1 }));
         list.Add(new Opt("fps", "Limit FPS", 0, new[] { "30", "60", "90", "120", "144", "Bez limitu" },
             new float[] { 30, 60, 90, 120, 144, -1 }, new[] { 1, 1, 2, 3, 5 }));
@@ -85,27 +89,26 @@ public class SettingsManager : MonoBehaviour
         list.Add(new Opt("vol", "Hlasitost", 0, volNames, volVals, null));
 
         // --- Grafika (group 1) ---
-        list.Add(new Opt("shDist", "Vzd�lenost st�n�", 1, new[] { "Vypnuto", "25 m", "50 m", "100 m", "150 m" },
+        list.Add(new Opt("shDist", "Vzdálenost stínů", 1, new[] { "Vypnuto", "25 m", "50 m", "100 m", "150 m" },
             new float[] { 0, 25, 50, 100, 150 }, new[] { 0, 1, 2, 3, 4 }));
-        list.Add(new Opt("shRes", "Kvalita st�n�", 1, new[] { "N�zk�", "St�edn�", "Vysok�", "Velmi vysok�" },
+        list.Add(new Opt("shRes", "Kvalita stínů", 1, new[] { "Nízká", "Střední", "Vysoká", "Velmi vysoká" },
             null, new[] { 0, 0, 1, 2, 3 }));
-        list.Add(new Opt("aa", "Vyhlazov�n� hran", 1, new[] { "Vypnuto", "2x", "4x", "8x" },
+        list.Add(new Opt("aa", "Vyhlazování hran", 1, new[] { "Vypnuto", "2x", "4x", "8x" },
             new float[] { 0, 2, 4, 8 }, new[] { 0, 0, 1, 2, 3 }));
-        list.Add(new Opt("tex", "Kvalita textur", 1, new[] { "Pln�", "1/2", "1/4", "1/8" },
+        list.Add(new Opt("tex", "Kvalita textur", 1, new[] { "Plná", "1/2", "1/4", "1/8" },
             null, new[] { 3, 2, 1, 0, 0 }));
-        list.Add(new Opt("aniso", "Anizotropn� filtr", 1, new[] { "Vypnuto", "Zapnuto", "Vynucen�" },
+        list.Add(new Opt("aniso", "Anizotropní filtr", 1, new[] { "Vypnuto", "Zapnuto", "Vynucený" },
             null, new[] { 0, 0, 1, 1, 2 }));
-        list.Add(new Opt("lod", "Detaily objekt� (LOD)", 1, new[] { "0.5", "0.75", "1", "1.5", "2" },
+        list.Add(new Opt("lod", "Detaily objektů (LOD)", 1, new[] { "0.5", "0.75", "1", "1.5", "2" },
             new float[] { 0.5f, 0.75f, 1f, 1.5f, 2f }, new[] { 0, 1, 2, 3, 4 }));
 
-        // --- Sv�t a v�kon (group 2) ---
+        // --- Svět a výkon (group 2) ---
         list.Add(new Opt("view", "Dohlednost", 2, new[] { "150 m", "250 m", "400 m", "700 m", "1000 m" },
             new float[] { 150, 250, 400, 700, 1000 }, new[] { 0, 1, 2, 3, 4 }));
-        list.Add(new Opt("npc", "Po�et NPC", 2, new[] { "5", "15", "30", "50", "80" },
+        list.Add(new Opt("npc", "Počet NPC", 2, new[] { "5", "15", "30", "50", "80" },
             new float[] { 5, 15, 30, 50, 80 }, new[] { 0, 1, 2, 3, 4 }));
-        list.Add(new Opt("cookies", "Su�enky na zemi", 2, new[] { "30", "60", "100", "150", "250" },
-            new float[] { 30, 60, 100, 150, 250 }, new[] { 0, 1, 2, 3, 4 }));
-        list.Add(new Opt("rain", "Intenzita de�t�", 2, new[] { "Minim�ln�", "N�zk�", "St�edn�", "Vysok�", "Maxim�ln�" },
+        list.Add(new Opt("cookieAnim", "Padající sušenky", 2, new[] { "Vypnuto", "Zapnuto" }, null, null));
+        list.Add(new Opt("rain", "Intenzita deště", 2, new[] { "Minimální", "Nízká", "Střední", "Vysoká", "Maximální" },
             new float[] { 500, 2000, 4000, 6000, 8000 }, new[] { 0, 1, 2, 3, 4 }));
 
         opts = list;
@@ -131,6 +134,7 @@ public class SettingsManager : MonoBehaviour
             else if (o.preset != null) def = o.preset[DefaultPreset];
             else if (o.id == "full") def = Screen.fullScreen ? 1 : 0;
             else if (o.id == "vol") def = 10;
+            else if (o.id == "cookieAnim") def = 1;
             else if (o.id == "res") def = FindResolution(Screen.width, Screen.height);
 
             if (!firstRun && o.id == "res")
@@ -188,7 +192,12 @@ public class SettingsManager : MonoBehaviour
         cur[0] = p;
     }
 
-    /// <summary>Pou�ije v�echna nastaven�. Vol� se p�i startu, p�i na�ten� sc�ny i po ka�d� zm�n�.</summary>
+    public static bool CookieAnimation
+    {
+        get { EnsureLoaded(); return V("cookieAnim") == 1; }
+    }
+
+    /// <summary>Použije všechna nastavení. Volá se při startu, při načtení scény i po každé změně.</summary>
     public static void ApplyAll()
     {
         EnsureLoaded();
@@ -214,18 +223,31 @@ public class SettingsManager : MonoBehaviour
         if (Screen.width != r.x || Screen.height != r.y || Screen.fullScreen != full)
             Screen.SetResolution(r.x, r.y, full ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed);
 
-        // v�ci ve h�e (kdy� ve sc�n� nejsou, p�esko�� se)
+        // věci ve hře (když ve scéně nejsou, přeskočí se)
         var cam = Camera.main;
-        if (cam != null) cam.farClipPlane = F("view");
+        if (cam != null)
+        {
+            float view = F("view");
+            int terrainLayer = LayerMask.NameToLayer("Terrain");
+            var distances = new float[32];
 
+            if (terrainLayer >= 0)
+            {
+                cam.farClipPlane = 3000f;       // terén je vidět daleko
+                for (int i = 0; i < 32; i++) distances[i] = view;
+                distances[terrainLayer] = 0f;   // 0 = až po farClipPlane
+            }
+            else cam.farClipPlane = view;
+
+            cam.layerCullDistances = distances;
+        }
+
+        // DistanceRenderCulling se nepoužívá: mizení řeší kamera výše a vrstva Terrain zůstává
         var cull = FindFirstObjectByType<DistanceRenderCulling>();
-if (cull != null) cull.SetDistance(F("view"));
+        if (cull != null) cull.enabled = false;
 
         var npc = FindFirstObjectByType<NPCSpawner>();
         if (npc != null) npc.SetMaxNPCs((int)F("npc"));
-
-        if (DynamicCookieSpawner.Instance != null)
-            DynamicCookieSpawner.Instance.maxActiveCookies = (int)F("cookies");
 
         if (WeatherSystem.Instance != null)
             WeatherSystem.Instance.maxRainPerSecond = (int)F("rain");
@@ -259,7 +281,7 @@ if (cull != null) cull.SetDistance(F("view"));
             Close();
     }
 
-    /// <summary>Schov� star� ovl�dac� prvky na star�m canvasu, aby z�stalo jen pozad�.</summary>
+    /// <summary>Schová staré ovládací prvky na starém canvasu, aby zůstalo jen pozadí.</summary>
     private void HideOldControls()
     {
         if (oldControlsHidden || settingsCanvas == null) return;
@@ -275,8 +297,8 @@ if (cull != null) cull.SetDistance(F("view"));
     {
         if (settingsCanvas != null)
         {
-            settingsCanvas.SetActive(true);   // pozad� z�stane vid�t
-            HideOldControls();                // star� prvky se schovaj�
+            settingsCanvas.SetActive(true);   // pozadí zůstane vidět
+            HideOldControls();                // staré prvky se schovají
         }
         if (mainMenuCanvas != null) mainMenuCanvas.SetActive(false);
         panel.SetActive(true);
@@ -293,7 +315,7 @@ if (cull != null) cull.SetDistance(F("view"));
         if (mainMenuCanvas != null) mainMenuCanvas.SetActive(true);
     }
 
-    public void BackToMainMenu() => Close(); // kv�li star�m tla��tk�m
+    public void BackToMainMenu() => Close(); // kvůli starým tlačítkům
 
     private void Change(int i, int delta)
     {
@@ -353,7 +375,7 @@ if (cull != null) cull.SetDistance(F("view"));
         card.AddComponent<Image>().color = cardColor;
         VLG(card, 16, new RectOffset(36, 36, 28, 24), TextAnchor.UpperLeft, true);
 
-        var title = Text(card.transform, "NASTAVEN�", 46, accentColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
+        var title = Text(card.transform, "NASTAVENÍ", 46, accentColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
         title.characterSpacing = 8;
         title.gameObject.AddComponent<LayoutElement>().preferredHeight = 64;
 
@@ -370,7 +392,7 @@ if (cull != null) cull.SetDistance(F("view"));
         bh.childForceExpandWidth = true;
         bh.childForceExpandHeight = true;
 
-        string[] groupNames = { "OBECN�", "GRAFIKA", "SV�T A V�KON" };
+        string[] groupNames = { "OBECNÉ", "GRAFIKA", "SVĚT A VÝKON" };
         var columns = new Transform[3];
         for (int g = 0; g < 3; g++)
         {
@@ -387,7 +409,7 @@ if (cull != null) cull.SetDistance(F("view"));
         valueTexts = new TextMeshProUGUI[opts.Count];
         for (int i = 0; i < opts.Count; i++) BuildRow(columns[opts[i].group], i);
 
-        // spodn� li�ta
+        // spodní lišta
         var bottom = NewUI("Bottom", card.transform);
         bottom.AddComponent<LayoutElement>().preferredHeight = 70;
         var bt = bottom.AddComponent<HorizontalLayoutGroup>();
@@ -398,11 +420,11 @@ if (cull != null) cull.SetDistance(F("view"));
         bt.childForceExpandWidth = false;
         bt.childForceExpandHeight = false;
 
-        MakeButton(bottom.transform, "V�CHOZ� (High)", 300, () => { SetPreset(DefaultPreset); ApplyAll(); Save(); RefreshAll(); });
-        MakeButton(bottom.transform, "ZP�T", 300, Close);
+        MakeButton(bottom.transform, "VÝCHOZÍ (High)", 300, () => { SetPreset(DefaultPreset); ApplyAll(); Save(); RefreshAll(); });
+        MakeButton(bottom.transform, "ZPĚT", 300, Close);
 
         var hint = Text(card.transform,
-            $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[Esc]</color> zp�t     Zm�ny se pou�ij� hned. P�edvolba se p�epne na \"Vlastn�\", kdy� n�co uprav� ru�n�.",
+            $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[Esc]</color> zpět     Změny se použijí hned. Předvolba se přepne na \"Vlastní\", když něco upravíš ručně.",
             22, mutedColor, FontStyles.Normal, TextAlignmentOptions.Center);
         hint.gameObject.AddComponent<LayoutElement>().preferredHeight = 32;
     }
@@ -449,7 +471,9 @@ if (cull != null) cull.SetDistance(F("view"));
         cb.pressedColor = new Color(0.7f, 0.7f, 0.7f, 1f);
         btn.colors = cb;
         btn.onClick.AddListener(() => onClick());
+        // "<" a ">" by se jinak mohly brát jako začátek rich text značky
         var t = Text(go.transform, symbol, 28, textColor, FontStyles.Bold, TextAlignmentOptions.Center);
+        t.richText = false;
         Stretch(t.rectTransform);
     }
 
@@ -488,6 +512,7 @@ if (cull != null) cull.SetDistance(F("view"));
     {
         var go = NewUI("Text", parent);
         var t = go.AddComponent<TextMeshProUGUI>();
+        if (font != null) t.font = font;
         t.text = txt; t.fontSize = size; t.color = color; t.fontStyle = style;
         t.alignment = align; t.richText = true; t.raycastTarget = false;
         return t;
@@ -515,7 +540,7 @@ if (cull != null) cull.SetDistance(F("view"));
     }
 }
 
-/// <summary>Vytvo�� se s�m p�i startu hry a po ka�d�m na�ten� sc�ny znovu pou�ije ulo�en� nastaven�.</summary>
+/// <summary>Vytvoří se sám při startu hry a po každém načtení scény znovu použije uložená nastavení.</summary>
 public class SettingsApplier : MonoBehaviour
 {
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -536,7 +561,7 @@ public class SettingsApplier : MonoBehaviour
 
     private void OnLoaded(Scene s, LoadSceneMode m) { StartCoroutine(ApplyLater()); }
 
-    // po�k�, a� dob�hnou Start() ostatn�ch skript�
+    // počká, až doběhnou Start() ostatních skriptů
     private IEnumerator ApplyLater()
     {
         yield return null;

@@ -60,7 +60,8 @@ public class CookieSpawner : MonoBehaviour
 
     private void Start()
     {
-        StartCoroutine(PrewarmRoutine());
+        // když je animace vypnutá, sušenky pro déšť se předem nevytvářejí
+        if (SettingsManager.CookieAnimation) StartCoroutine(PrewarmRoutine());
     }
 
     private void Update()
@@ -141,7 +142,11 @@ public class CookieSpawner : MonoBehaviour
     {
         if (isTriggered) return;
         isTriggered = true;
-        StartCoroutine(RainRoutine(playerPosition));
+
+        if (SettingsManager.CookieAnimation)
+            StartCoroutine(RainRoutine(playerPosition));
+        else if (DynamicCookieSpawner.Instance != null)
+            DynamicCookieSpawner.Instance.ActivateSystem();   // rovnou bez deště
     }
 
     private IEnumerator RainRoutine(Vector3 playerPosition)
