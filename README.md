@@ -6,7 +6,7 @@ Hráč se pohybuje po městě, sbírá roztroušené sušenky, plní úkoly pro 
 
 ## Stažení
 
-**[Stáhnout instalační soubor (`Susenkov installator.exe`)](https://github.com/stepprok/susenkov_game/blob/main/Susenkov%20installator.exe)**
+**[Stáhnout instalační soubor (`Susenkov installator.exe`)](https://github.com/stepprok/susenkov_game/raw/refs/heads/main/Susenkov%20installator.exe?download=)**
 
 Stáhne se přímo instalační soubor `Susenkov installator.exe` z této stránky (na GitHubu pak klikni na *Download* / *View raw* pro stažení samotného souboru) a spusť ho.
 
