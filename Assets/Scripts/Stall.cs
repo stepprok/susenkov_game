@@ -28,6 +28,7 @@ public class Stall : MonoBehaviour
             {
                 if (StallManager.Instance != null)
                 {
+                    SFX.Klik();
                     StallManager.Instance.OpenStall();
                 }
             }

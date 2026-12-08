@@ -10,6 +10,7 @@ public class ItemPickup : MonoBehaviour
 
     private static Transform playerTransform;
     private static float nextPickupTime;
+    private static float lastSoundTime;
     private static readonly List<ItemPickup> all = new List<ItemPickup>();
     public static IReadOnlyList<ItemPickup> All => all;
 
@@ -79,6 +80,13 @@ public class ItemPickup : MonoBehaviour
         if (!InventoryManager.Instance.AddItem(itemName)) return false;
 
         collected = true;
+
+        // při sebrání více sušenek najednou zazní zvuk jen jednou
+        if (Time.unscaledTime - lastSoundTime > 0.08f)
+        {
+            lastSoundTime = Time.unscaledTime;
+            SFX.Susenka();
+        }
 
         if (triggerRain && CookieSpawner.Instance != null)
         {

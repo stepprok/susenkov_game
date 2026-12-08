@@ -213,4 +213,12 @@ public class InventoryManager : MonoBehaviour
         }
         return false;
     }
+
+        public void ClearInventory()
+    {
+        items.Clear();
+        selectedIndex = 0;
+        money = 0f;
+        UpdateUI();
+    }
 }

@@ -1507,6 +1507,57 @@ MonoBehaviour:
     m_Bits: 4294967295
   maxHeightDiff: 15
   maxNPCs: 2000
+--- !u!1 &772989027
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 772989029}
+  - component: {fileID: 772989028}
+  m_Layer: 0
+  m_Name: SFX
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &772989028
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 772989027}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: edea9f60f5a044a4f9937b77759eea89, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SFX
+  klik: {fileID: 8300000, guid: e573ae64b4e78a148a556ce2d47c8920, type: 3}
+  nakupProdej: {fileID: 8300000, guid: a07a95118117b284086d2ddf5c3c03b5, type: 3}
+  upgrade: {fileID: 8300000, guid: c2ca1660efbd65b48a456edcaa196094, type: 3}
+  skok: {fileID: 8300000, guid: 4230f658f506e894c98753fc46f6d55b, type: 3}
+  crouch: {fileID: 8300000, guid: 69e8f6fef78d9a5428bf3c4716705d45, type: 3}
+  obycejnaSusenka: {fileID: 8300000, guid: ec5228784dd1e1c41a2377581be08e0a, type: 3}
+  volume: 1
+--- !u!4 &772989029
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 772989027}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -285.16583, y: 47.78425, z: -250.13803}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &774423398
 GameObject:
   m_ObjectHideFlags: 0
@@ -285371,8 +285422,8 @@ Transform:
   m_GameObject: {fileID: 6619836719267474811}
   serializedVersion: 2
   m_LocalRotation: {x: -0.7071069, y: 0, z: 0, w: 0.7071067}
-  m_LocalPosition: {x: -0, y: 0, z: 0}
-  m_LocalScale: {x: 100, y: 100, z: 100}
+  m_LocalPosition: {x: -10.8, y: 0, z: 0}
+  m_LocalScale: {x: 103, y: 102, z: 101}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 644191520700318548}
@@ -418886,6 +418937,7 @@ GameObject:
   - component: {fileID: 8997375160763797704}
   - component: {fileID: 8997375160763797705}
   - component: {fileID: 8997375160763797706}
+  - component: {fileID: 8997375160763797707}
   m_Layer: 7
   m_Name: River
   m_TagString: Untagged
@@ -630581,6 +630633,22 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RiverSubdivide
   maxEdge: 1
+--- !u!114 &8997375160763797707
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6619836719267474811}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a412b586a2ecdc141be36fd13ae46a68, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RiverDeath
+  spawnPoint: {fileID: 0}
+  screenTime: 3
+  waterColor: {r: 0.078431375, g: 0.3137255, b: 0.74509805, a: 1}
+  touchDistance: 0.4
 --- !u!1 &8997688305581001015
 GameObject:
   m_ObjectHideFlags: 0
@@ -654928,3 +654996,4 @@ SceneRoots:
   - {fileID: 204915887}
   - {fileID: 1344457809}
   - {fileID: 774423399}
+  - {fileID: 772989029}

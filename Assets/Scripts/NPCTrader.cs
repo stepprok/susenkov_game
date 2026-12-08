@@ -138,6 +138,7 @@ public class NPCTrader : MonoBehaviour
         float distance = Vector3.Distance(playerTransform.position, transform.position);
         if (distance <= interactDistance)
         {
+            SFX.Klik();
             if (TraderUI.Instance != null)
                 TraderUI.Instance.Open(this, generatedOffers);
             else if (ShopManager.Instance != null)
@@ -147,6 +148,7 @@ public class NPCTrader : MonoBehaviour
 
     public void OnTradeComplete()
     {
+        SFX.NakupProdej();
         Destroy(gameObject, 0.2f);
     }
 }

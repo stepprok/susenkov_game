@@ -230,7 +230,7 @@ public class HelpScreenUI : MonoBehaviour
         Keycap(r, "", iconArrow, 64, 64, 30, true);
 
         r = ControlRow(col, "Otevřít batoh");
-        Keycap(r, "E", null, 64, 64, 30);
+        Keycap(r, "I", null, 64, 64, 30);
 
         r = ControlRow(col, "Zastávka: výběr cíle cesty");
         Keycap(r, "E", null, 64, 64, 30);

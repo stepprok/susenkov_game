@@ -119,8 +119,16 @@ public class UpgradeUI : MonoBehaviour
         um.OnPurchaseFailed += HandleFailed;
     }
 
-    private void HandlePurchased() => ShowMessage("Vylepšeno!", goodColor);
-    private void HandleFailed() => ShowMessage(um.LastFailReason, badColor);
+    private void HandlePurchased()
+    {
+        SFX.Upgrade();
+        ShowMessage("Vylepšeno!", goodColor);
+    }
+    private void HandleFailed()
+    {
+        SFX.Klik();
+        ShowMessage(um.LastFailReason, badColor);
+    }
 
     private void ShowMessage(string text, Color color)
     {
@@ -476,6 +484,7 @@ public class UpgradeUI : MonoBehaviour
         int idx = index;
         btn.onClick.AddListener(() =>
         {
+            SFX.Klik();
             if (um != null) um.Select(idx);
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         });

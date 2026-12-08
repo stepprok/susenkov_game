@@ -43,6 +43,8 @@ namespace EasyPeasyFirstPersonController
         private float xRotation = 0f;
         private float currentTilt;
         private float tiltVelocity;
+        private bool wasRising;
+        private bool wasCrouching;
 
         public PlayerBaseState CurrentState { get => currentState; set => currentState = value; }
 
@@ -134,8 +136,20 @@ namespace EasyPeasyFirstPersonController
             isGrounded = characterController.isGrounded || Physics.CheckSphere(groundCheck.position, characterController.radius * 0.9f, groundMask, QueryTriggerInteraction.Ignore);
 
             currentState.UpdateState();
+            HandleSounds();
             HandleRotation();
             UpdateVisuals();
+        }
+
+        private void HandleSounds()
+        {
+            bool rising = !isInWater && characterController.velocity.y > jumpSpeed * 0.5f;
+            if (rising && !wasRising) SFX.Skok();
+            wasRising = rising;
+
+            bool crouching = targetCameraY < standingCameraHeight - 0.1f;
+            if (crouching && !wasCrouching) SFX.Crouch();
+            wasCrouching = crouching;
         }
 
         private void HandleRotation()
@@ -180,32 +194,32 @@ namespace EasyPeasyFirstPersonController
 
             // Smoothly transition the actual camera Y to include the bob offset
             float desiredY = originalCamY + targetBobOffset;
-            
+
             // Apply Camera Shake (Realistic Directional Impact)
             if (cameraShakeTimer > 0)
             {
                 cameraShakeTimer -= Time.deltaTime;
-                
-                float normalizedTime = cameraShakeTimer / 0.4f; 
-                float shakeFactor = normalizedTime * normalizedTime * normalizedTime; 
-                
+
+                float normalizedTime = cameraShakeTimer / 0.4f;
+                float shakeFactor = normalizedTime * normalizedTime * normalizedTime;
+
                 // 1. Sharp dip downwards based on frontal impact
                 float frontalImpact = Mathf.Abs(cameraShakeDirection.z) + 0.5f;
                 float dipY = -cameraShakeIntensity * shakeFactor * frontalImpact;
-                
+
                 // 2. Sharp rotational roll towards the impact side
                 float sideImpact = cameraShakeDirection.x;
                 float dipTilt = (cameraShakeIntensity * 15f) * sideImpact * shakeFactor;
-                
+
                 // If it's purely a frontal crash with no side impact, add a slight random tilt
-                if (Mathf.Abs(sideImpact) < 0.1f) 
+                if (Mathf.Abs(sideImpact) < 0.1f)
                     dipTilt = (cameraShakeIntensity * 5f) * shakeFactor * (Mathf.PerlinNoise(Time.time, 0) > 0.5f ? 1 : -1);
-                
+
                 // 3. Organic rattle (much lighter now)
                 float rattle = (Mathf.PerlinNoise(Time.time * 30f, 0f) - 0.5f) * (cameraShakeIntensity * 0.2f) * shakeFactor;
 
                 desiredY += dipY + rattle;
-                currentTilt += dipTilt + (rattle * 5f); 
+                currentTilt += dipTilt + (rattle * 5f);
             }
 
             float smoothedY = Mathf.Lerp(cameraParent.localPosition.y, desiredY, Time.deltaTime * 15f);
@@ -229,6 +243,7 @@ namespace EasyPeasyFirstPersonController
 
             return Physics.SphereCast(origin, radius, Vector3.up, out _, checkDistance, groundMask, QueryTriggerInteraction.Ignore);
         }
+
         public bool CheckLedge(out Vector3 climbPosition)
         {
             climbPosition = Vector3.zero;
@@ -269,6 +284,5 @@ namespace EasyPeasyFirstPersonController
                 isInWater = false;
             }
         }
-
     }
 }
