@@ -6,9 +6,9 @@ Hráč se pohybuje po městě, sbírá roztroušené sušenky, plní úkoly pro 
 
 ## Stažení
 
-**[Stáhnout hru v sekci Releases](https://github.com/stepprok/susenkov_game/releases)**
+**[Stáhnout instalační soubor (`Susenkov installator.exe`)](https://github.com/stepprok/susenkov_game/blob/main/Susenkov%20installator.exe)**
 
-Stáhni ZIP z přílohy vydané verze, rozbal ho a spusť soubor `.exe`.
+Stáhne se přímo instalační soubor `Susenkov installator.exe` z této stránky (na GitHubu pak klikni na *Download* / *View raw* pro stažení samotného souboru) a spusť ho.
 
 ## Hra
 Po útoku na továrny, kde se vyrábějí slavné Sušenkovské sušenky, se sušenky rozletěly po celém městě. Je na hráči, aby je všechny posbíral.
@@ -17,17 +17,17 @@ Hlavní herní smyčka:
 **Prozkoumávání → sbírání sušenek → plnění úkolů → získávání odměn → prodej → upgrady → odemknutí nových oblastí**
 
 ### Hlavní mechaniky
-* Plynulý pohyb a parkour
-* Sbírání různých druhů sušenek
-* Úkoly od NPC
-* Ekonomika a zastavárna
-* Upgrady postavy
-* Kapacita batohu
-* Vysavač na sušenky
-* Denní a noční cyklus
-* Dynamické počasí
-* Náhodné eventy
-* Objevování skrytých oblastí
+- Plynulý pohyb a parkour
+- Sbírání různých druhů sušenek
+- Úkoly od NPC
+- Ekonomika a zastavárna
+- Upgrady postavy
+- Kapacita batohu
+- Vysavač na sušenky
+- Denní a noční cyklus
+- Dynamické počasí
+- Náhodné eventy
+- Objevování skrytých oblastí
 
 ## Sušenky
 
@@ -43,28 +43,28 @@ Hráč začíná s kapacitou batohu **20 sušenek**. Kapacitu lze postupně zvy�
 ## Upgrady
 Peníze získané ze zastavárny lze investovat do vylepšení postavy:
 
-* **Rychlé ruce** – rychlejší sbírání sušenek
-* **Větší ruce** – efektivnější sbírání
-* **Batoh** – větší kapacita
-* **Výdrž** – delší běh bez vyčerpání
-* **Vysavač na sušenky** – sbírání sušenek podle směru pohledu
-* **Vylepšení vysavače** – další rozšíření jeho schopností
+- **Rychlé ruce** – rychlejší sbírání sušenek
+- **Větší ruce** – efektivnější sbírání
+- **Batoh** – větší kapacita
+- **Výdrž** – delší běh bez vyčerpání
+- **Vysavač na sušenky** – sbírání sušenek podle směru pohledu
+- **Vylepšení vysavače** – další rozšíření jeho schopností
 
 ## Svět
 Město je rozdělené do několika oblastí, které postupně zpřístupňují nové mechaniky a výzvy:
 
-* Okraj města
-* Městský park
-* Obchodní centrum
-* Staveniště
-* Podzemní metro
-* Staré město
-* Kanalizace
-* Tovární obvod
-* Centrum města
-* Mrakodrap
-* Epicentrum
-* Finální tovární komplex
+- Okraj města
+- Městský park
+- Obchodní centrum
+- Staveniště
+- Podzemní metro
+- Staré město
+- Kanalizace
+- Tovární obvod
+- Centrum města
+- Mrakodrap
+- Epicentrum
+- Finální tovární komplex
 
 Nová vylepšení umožňují hráči dostat se do míst, která byla dříve nedostupná.
 
@@ -72,52 +72,51 @@ Nová vylepšení umožňují hráči dostat se do míst, která byla dříve ne
 Svět reaguje na denní dobu a počasí.
 
 ### Počasí
-* Den / noc
-* Déšť
-* Mlha
-* Vítr
+- Den / noc
+- Déšť
+- Mlha
+- Vítr
 
 Některé sušenky a NPC jsou dostupní pouze za určitých podmínek.
 
 ### Náhodné eventy
-* **Havárie dodávky** – na křižovatce se objeví hromada sušenek
-* **Sušenkový déšť** – sušenky začnou padat z nebe
-* **Pop-up obchodník** – objeví se obchodník se speciálními nabídkami
+- **Havárie dodávky** – na křižovatce se objeví hromada sušenek
+- **Sušenkový déšť** – sušenky začnou padat z nebe
+- **Pop-up obchodník** – objeví se obchodník se speciálními nabídkami
 
 ## Vizuální styl
 Hra používá **low-poly 3D styl**.
 
 Zvukový design obsahuje:
 
-* zvukové efekty pohybu a sbírání
-* ambientní zvuky města
-* hudební doprovod
-* speciální zvuky pro eventy a herní události
+- zvukové efekty pohybu a sbírání
+- ambientní zvuky města
+- hudební doprovod
+- speciální zvuky pro eventy a herní události
 
 ## Technologie
-* **Engine:** Unity
-* **Platforma:** PC
-* **Rok:** 2026
-* **Styl:** 3D Low Poly
+- **Engine:** Unity
+- **Platforma:** PC
+- **Rok:** 2026
+- **Styl:** 3D Low Poly
 
 ## Tým
-* **Štěpán Prokop**
-* **Jiří Lhota**
-* **Maxmilián Zálešák**
+- **Štěpán Prokop**
+- **Jiří Lhota**
+- **Maxmilián Zálešák**
 
 ## Rozsah projektu
 Plánovaný rozsah:
 
-* **4** hlavních oblastí
-* **idk+** tajných místností
-* **1** druhy sušenek
-* **~dle spawnu** NPC
-* **idk** vedlejších questů
-* **idk** achievementů
-* systém postupného vylepšování postavy
+- **4** hlavních oblastí
+- **idk+** tajných místností
+- **1** druhy sušenek
+- **~dle spawnu** NPC
+- **idk** vedlejších questů
+- **idk** achievementů
+- systém postupného vylepšování postavy
 
 ---
-
 
 > Strukturu projektu je potřeba aktualizovat podle skutečného rozložení složek v repozitáři.
 
