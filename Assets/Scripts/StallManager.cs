@@ -145,29 +145,9 @@ public class StallManager : MonoBehaviour
         // Měna (speciální cena, neškáluje se levelem)
         RegisterItem("Cookies", 1, 0.001f);
 
-        // ===== COMMON (třída 1-2) =====
-        // L1
-        foreach (var n in new[] { "Bowl", "Plate", "ShallowPlate", "SimpleCup", "SimpleMug", "RoughHoe", "RoughKnife" }) RegisterItem(n, 1);
-        // L2
-        foreach (var n in new[] { "Bag", "Vase", "Barrel", "RoughPickaxe", "RoughAxe", "RoughShovel", "RoughHammer", "RoughSpear" }) RegisterItem(n, 2);
-
-        // ===== UNCOMMON (třída 3-4) =====
-        // L3
-        foreach (var n in new[] { "MetalKnife", "MetalHoe", "WoodenBat", "WallLamp", "CeilingLamp", "BarnFork", "MetalPickaxe", "MetalAxe", "MetalShovel", "MetalHammer" }) RegisterItem(n, 3);
-        // L4
-        foreach (var n in new[] { "MetalSpear", "ClaveHammer", "MetalBat", "Steampunk", "Chest", "Flute" }) RegisterItem(n, 4);
-
-        // ===== RARE (třída 5-6) =====
-        // L5
-        foreach (var n in new[] { "GolfBat", "GolfClub", "PanFlute" }) RegisterItem(n, 5);
-        // L6
-        foreach (var n in new[] { "Guitar", "Katana" }) RegisterItem(n, 6);
-
-        // ===== LEGENDARY (třída 7-8) =====
-        // L7
-        foreach (var n in new[] { "Wand", "Scythe" }) RegisterItem(n, 7);
-        // L8
-        RegisterItem("Staff", 8);
+        // Všechny věci a jejich třídy (1-8) jsou v ItemCatalog.cs.
+        // Třídy: 1-2 Běžné, 3-4 Neobvyklé, 5-6 Vzácné, 7-8 Legendární.
+        foreach (var it in ItemCatalog.All) RegisterItem(it.name, it.tier);
     }
 
     public static string RarityName(int tier)
@@ -209,13 +189,22 @@ public class StallManager : MonoBehaviour
 
     public float GetItemPrice(string itemName) => GetItemPrice(itemName, out _);
 
+    private string[] normKeys;
+
+    private void RebuildKeys()
+    {
+        normKeys = new string[priceList.Count];
+        for (int i = 0; i < priceList.Count; i++) normKeys[i] = Norm(priceList[i].itemName);
+    }
+
     public float GetItemPrice(string itemName, out int level)
     {
         string n = Norm(itemName);
+        if (normKeys == null || normKeys.Length != priceList.Count) RebuildKeys();
         int best = -1, bestLen = 0;
         for (int i = 0; i < priceList.Count; i++)
         {
-            string k = Norm(priceList[i].itemName);
+            string k = normKeys[i];
             if (k.Length > bestLen && n.Contains(k)) { best = i; bestLen = k.Length; }
         }
 
@@ -510,7 +499,7 @@ public class StallManager : MonoBehaviour
         var kb = Keyboard.current;
         if (kb != null)
         {
-            if (kb.escapeKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame) { CloseStall(); return; }
+            if (kb.escapeKey.wasPressedThisFrame || (kb.eKey.wasPressedThisFrame && InputReady)) { CloseStall(); return; }
 
             if (entries.Count > 0)
             {

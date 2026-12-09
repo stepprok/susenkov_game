@@ -7,14 +7,13 @@ using TMPro;
 ///  - top-left:    [CTRL] + [H] Help
 ///  - below it:    level name + completion % + progress bar
 ///  - bottom-left: cookie icon + number of cookies
-///  - bottom-right: stamina icon + % + stamina bar
-/// Put this on an empty GameObject and drag the three sprites into the slots.
+///  - top-right:   clock + day
+/// Put this on an empty GameObject and drag the sprites into the slots.
 /// </summary>
 public class HUDManager : MonoBehaviour
 {
     [Header("Icons (drag your sprites here)")]
     public Sprite cookieIcon;
-    public Sprite staminaIcon;
     public Sprite clockIcon; // optional, leave empty to hide the icon
 
     [Header("Clock")]
@@ -33,17 +32,13 @@ public class HUDManager : MonoBehaviour
     public Color textColor = Color.white;
     public Color barBackground = new Color(0f, 0f, 0f, 0.55f);
     public Color levelBarColor = new Color(0.45f, 0.85f, 0.4f);
-    public Color staminaColor = new Color(0.97f, 0.69f, 0.2f);
-    public Color staminaLowColor = new Color(0.9f, 0.25f, 0.2f);
-    [Range(0f, 1f)] public float lowStaminaThreshold = 0.25f;
 
-    private TextMeshProUGUI levelNameText, levelPercentText, cookieText, staminaText, clockText, dayText;
+    private TextMeshProUGUI levelNameText, levelPercentText, cookieText, clockText, dayText;
     private string lastClock;
     private int lastDay = -1;
-    private RectTransform levelFill, staminaFill;
-    private Image staminaFillImage;
+    private RectTransform levelFill;
 
-    private int lastCookies = -1, lastLevelPct = -1, lastStaminaPct = -1;
+    private int lastCookies = -1, lastLevelPct = -1;
     private string lastLevelName;
 
     private void Awake()
@@ -55,7 +50,6 @@ public class HUDManager : MonoBehaviour
     {
         UpdateCookies();
         //UpdateLevel();
-        UpdateStamina();
         UpdateClock();
     }
 
@@ -111,23 +105,6 @@ public class HUDManager : MonoBehaviour
         }
     }
 
-    private void UpdateStamina()
-    {
-        StaminaSystem s = StaminaSystem.Instance;
-        if (s == null) return;
-
-        float n = s.Normalized;
-        SetBar(staminaFill, n);
-        staminaFillImage.color = (s.IsExhausted || n <= lowStaminaThreshold) ? staminaLowColor : staminaColor;
-
-        int pct = Mathf.RoundToInt(n * 100f);
-        if (pct != lastStaminaPct)
-        {
-            lastStaminaPct = pct;
-            staminaText.text = pct + "%";
-        }
-    }
-
     private static void SetBar(RectTransform fill, float value01)
     {
         fill.anchorMax = new Vector2(Mathf.Clamp01(value01), 1f);
@@ -155,7 +132,6 @@ public class HUDManager : MonoBehaviour
         //BuildHelpHint(root);
         BuildLevelProgress(root);
         BuildCookies(root);
-        BuildStamina(root);
         if (showClock) BuildClock(root);
     }
 
@@ -215,22 +191,6 @@ public class HUDManager : MonoBehaviour
 
         cookieText = NewText("Count", cookies, "0", 54, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
         Stretch(cookieText.rectTransform, Vector2.zero, Vector2.one, new Vector2(104, 0), Vector2.zero);
-    }
-
-    private void BuildStamina(RectTransform root)
-    {
-        RectTransform stamina = NewRect("Stamina", root);
-        Place(stamina, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-margin, margin), new Vector2(380, 100));
-
-        Image icon = NewImage("Icon", stamina, staminaIcon, Color.white);
-        Place(icon.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), Vector2.zero, new Vector2(50, 90));
-
-        staminaText = NewText("Percent", stamina, "100%", 40, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
-        Stretch(staminaText.rectTransform, Vector2.zero, Vector2.one, new Vector2(70, 50), Vector2.zero);
-
-        staminaFill = NewBar("Bar", stamina, staminaColor, out staminaFillImage);
-        Stretch((RectTransform)staminaFill.parent, new Vector2(0, 0), new Vector2(1, 0), new Vector2(70, 8), new Vector2(0, 30));
-        SetBar(staminaFill, 1f);
     }
 
     // ---------------------------------------------------------------- Helpers

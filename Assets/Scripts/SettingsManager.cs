@@ -105,6 +105,8 @@ public class SettingsManager : MonoBehaviour
         // --- Svět a výkon (group 2) ---
         list.Add(new Opt("view", "Dohlednost", 2, new[] { "150 m", "250 m", "400 m", "700 m", "1000 m" },
             new float[] { 150, 250, 400, 700, 1000 }, new[] { 0, 1, 2, 3, 4 }));
+        list.Add(new Opt("lodAuto", "Auto-LOD", 2, new[] { "Vypnuto", "Jemné", "Střední", "Agresivní" },
+            null, new[] { 3, 3, 2, 1, 0 }));
         list.Add(new Opt("npc", "Počet NPC", 2, new[] { "5", "15", "30", "50", "80" },
             new float[] { 5, 15, 30, 50, 80 }, new[] { 0, 1, 2, 3, 4 }));
         list.Add(new Opt("cookieAnim", "Padající sušenky", 2, new[] { "Vypnuto", "Zapnuto" }, null, null));
@@ -197,6 +199,12 @@ public class SettingsManager : MonoBehaviour
         get { EnsureLoaded(); return V("cookieAnim") == 1; }
     }
 
+    /// <summary>0 = Vypnuto, 1 = Jemné, 2 = Střední, 3 = Agresivní (viz AutoLod).</summary>
+    public static int AutoLodLevel
+    {
+        get { EnsureLoaded(); return V("lodAuto"); }
+    }
+
     /// <summary>Použije všechna nastavení. Volá se při startu, při načtení scény i po každé změně.</summary>
     public static void ApplyAll()
     {
@@ -210,7 +218,14 @@ public class SettingsManager : MonoBehaviour
         QualitySettings.antiAliasing = (int)F("aa");
         QualitySettings.globalTextureMipmapLimit = V("tex");
         QualitySettings.anisotropicFiltering = (AnisotropicFiltering)V("aniso");
-        QualitySettings.lodBias = F("lod");
+
+        // LOD: jeden posuvník "Detaily objektů" řídí vzdálenosti přepínání LOD u všeho
+        float lodMul = F("lod");
+        QualitySettings.lodBias = lodMul;                       // objekty s LODGroup + Auto-LOD (viz AutoLod)
+        QualitySettings.skinWeights = lodMul <= 0.5f ? SkinWeights.OneBone
+                                    : lodMul <= 0.75f ? SkinWeights.TwoBones
+                                    : SkinWeights.FourBones;    // levnější animace postav na nízkých detailech
+        ApplyTerrainLod(lodMul);                                // tráva, stromy (billboardy), síť terénu
 
         // obraz a zvuk
         QualitySettings.vSyncCount = V("vsync");
@@ -251,6 +266,21 @@ public class SettingsManager : MonoBehaviour
 
         if (WeatherSystem.Instance != null)
             WeatherSystem.Instance.maxRainPerSecond = (int)F("rain");
+    }
+
+    /// <summary>LOD terénu: m = 1 odpovídá výchozím hodnotám Unity, vyšší = detailnější do větší dálky.</summary>
+    private static void ApplyTerrainLod(float m)
+    {
+        foreach (var t in Terrain.activeTerrains)
+        {
+            if (t == null) continue;
+            t.heightmapPixelError = Mathf.Clamp(5f / m, 1f, 20f);  // nižší = jemnější síť terénu
+            t.basemapDistance = 1000f * m;
+            t.detailObjectDistance = 80f * m;                      // tráva a detaily
+            t.treeBillboardDistance = 50f * m;                     // dál se stromy mění na billboardy
+            t.treeCrossFadeLength = 20f;                           // plynulý přechod, bez poskočení
+            t.treeMaximumFullLODCount = Mathf.RoundToInt(50f * m); // kolik stromů smí být naplno
+        }
     }
 
     // ------------------------------------------------------------------
@@ -568,4 +598,301 @@ public class SettingsApplier : MonoBehaviour
         yield return null;
         SettingsManager.ApplyAll();
     }
+}
+
+/// <summary>
+/// Automatické LOD bez nutnosti cokoliv nastavovat v editoru. Vytvoří se samo při startu hry.
+///
+///  1) MALÉ OBJEKTY: každému menšímu objektu (kameny, bedny, rekvizity...) přidá LODGroup, který ho
+///     schová, až je na obrazovce moc malý. Práh určuje volba Auto-LOD, vzdálenost navíc škáluje
+///     "Detaily objektů" (QualitySettings.lodBias). Hotovo jádrem Unity (bez skriptu v každém snímku).
+///  2) SUŠENKY: zblízka model, z dálky jednoduchý válec (taky LODGroup, takže zadarmo za běhu).
+///  3) ANIMÁTORY: mimo záběr se nepočítají transformace kostí.
+///
+/// Vše se dělá po částech (max. FrameBudgetMs za snímek), takže při načtení scény ani při spawnu
+/// stovek sušenek nic neseká. Ladění: F8 (editor / development build) ukáže počty na obrazovce.
+/// </summary>
+public class AutoLod : MonoBehaviour
+{
+    public static AutoLod Instance;
+
+    /// <summary>Výška objektu na obrazovce (0-1), pod kterou zmizí. Pořadí: Vypnuto, Jemné, Střední, Agresivní.</summary>
+    public static readonly float[] CullHeights = { 0f, 0.004f, 0.010f, 0.020f };
+
+    private const float MaxObjectSize = 40f;          // větší věci (budovy, země) se nechají být
+    private const float FrameBudgetMs = 1.5f;         // kolik ms za snímek smí LOD práce zabrat
+    private const float PickupSwitchDistance = 25f;   // do kolika m (při lodBias 1) je u sušenky model, dál válec
+    private const float PickupPollInterval = 0.25f;
+
+    private struct Entry { public LODGroup group; public LOD[] lods; }
+
+    private readonly List<Entry> entries = new List<Entry>(2048);
+    private readonly Queue<Renderer> pending = new Queue<Renderer>(2048);
+    private readonly Queue<ItemPickup> pendingPickups = new Queue<ItemPickup>(256);
+    private readonly HashSet<int> known = new HashSet<int>();
+
+    private float sweepCull = -1f;
+    private int sweepIndex = -1;
+    private float nextPoll, nextCompact;
+    private int pickupLods;
+    private int skipLayers;
+    private Mesh cylinderMesh;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Boot()
+    {
+        if (Instance != null) return;
+        var go = new GameObject("AutoLod");
+        DontDestroyOnLoad(go);
+        go.AddComponent<AutoLod>();
+    }
+
+    private void Awake()
+    {
+        if (Instance != null && Instance != this) { Destroy(gameObject); return; }
+        Instance = this;
+        skipLayers = LayerMask.GetMask("Terrain", "UI", "Water");
+    }
+
+    private void OnEnable()
+    {
+        SceneManager.sceneLoaded += OnSceneLoaded;
+        StartCoroutine(ScanScene());
+    }
+
+    private void OnDisable() { SceneManager.sceneLoaded -= OnSceneLoaded; }
+
+    private void OnSceneLoaded(Scene s, LoadSceneMode mode)
+    {
+        if (mode == LoadSceneMode.Single)
+        {
+            entries.Clear(); pending.Clear(); pendingPickups.Clear(); known.Clear();
+            sweepIndex = -1; sweepCull = -1f; pickupLods = 0;
+        }
+        StartCoroutine(ScanScene());
+    }
+
+    /// <summary>Ručně přidá LOD objektu, který vznikl za běhu (spawnery apod.).</summary>
+    public void Register(GameObject root)
+    {
+        if (root == null) return;
+        foreach (var r in root.GetComponentsInChildren<MeshRenderer>(false)) pending.Enqueue(r);
+    }
+
+    // jednorázově po načtení scény: sesbírá objekty a rozloží zpracování do dalších snímků
+    private IEnumerator ScanScene()
+    {
+        yield return null; yield return null; yield return null;   // ať doběhnou Awake/Start
+
+        var renderers = FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        for (int i = 0; i < renderers.Length; i++) pending.Enqueue(renderers[i]);
+
+        foreach (var a in FindObjectsByType<Animator>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            if (a.cullingMode == AnimatorCullingMode.AlwaysAnimate)
+                a.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+    }
+
+    private void Update()
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+
+        // změna volby Auto-LOD: prahy všech objektů se přepočítají postupně
+        float cull = CullHeights[Mathf.Clamp(SettingsManager.AutoLodLevel, 0, CullHeights.Length - 1)];
+        if (!Mathf.Approximately(cull, sweepCull)) { sweepCull = cull; sweepIndex = 0; }
+
+        if (Time.unscaledTime >= nextPoll)
+        {
+            nextPoll = Time.unscaledTime + PickupPollInterval;
+            PollPickups();
+        }
+
+        while (pendingPickups.Count > 0 && sw.Elapsed.TotalMilliseconds < FrameBudgetMs)
+            CreatePickupLod(pendingPickups.Dequeue());
+
+        while (pending.Count > 0 && sw.Elapsed.TotalMilliseconds < FrameBudgetMs)
+            CreateCullLod(pending.Dequeue());
+
+        if (sweepIndex >= 0)
+        {
+            while (sweepIndex < entries.Count && sw.Elapsed.TotalMilliseconds < FrameBudgetMs)
+            {
+                var e = entries[sweepIndex++];
+                if (e.group == null) continue;
+                e.lods[0].screenRelativeTransitionHeight = sweepCull;
+                e.group.SetLODs(e.lods);
+            }
+            if (sweepIndex >= entries.Count) sweepIndex = -1;
+        }
+        else if (Time.unscaledTime >= nextCompact)
+        {
+            nextCompact = Time.unscaledTime + 30f;
+            entries.RemoveAll(e => e.group == null);   // smazané objekty
+            if (known.Count > 50000) known.Clear();
+        }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame) showDebug = !showDebug;
+#endif
+    }
+
+    // ---------------------------------------------------------------- malé objekty: zmizí, když jsou moc malé
+
+    private void CreateCullLod(Renderer r)
+    {
+        if (r == null || !known.Add(r.GetInstanceID())) return;
+
+        var go = r.gameObject;
+        if (!r.enabled || !go.activeInHierarchy) return;
+        if (((1 << go.layer) & skipLayers) != 0) return;
+        if (r.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly) return;
+        if (r.GetComponentInParent<LODGroup>(true) != null) return;            // už má vlastní LOD
+        if (r.GetComponentInParent<ItemPickup>(true) != null) return;          // předměty nemizí (sušenky řeší CreatePickupLod)
+        if (r.GetComponentInParent<CharacterController>(true) != null) return; // hráč a postavy
+
+        Vector3 size = r.bounds.size;
+        float big = Mathf.Max(size.x, Mathf.Max(size.y, size.z));
+        if (big < 0.001f || big > MaxObjectSize) return;
+
+        var g = go.AddComponent<LODGroup>();
+        g.fadeMode = LODFadeMode.None;
+        var lods = new[] { new LOD(sweepCull, new[] { r }) };
+        g.SetLODs(lods);
+        g.RecalculateBounds();
+        entries.Add(new Entry { group = g, lods = lods });
+    }
+
+    // ---------------------------------------------------------------- sušenky: model blízko, válec daleko
+
+    private void PollPickups()
+    {
+        foreach (var p in ItemPickup.All)
+        {
+            if (p == null || !known.Add(p.GetInstanceID())) continue;
+            if (IsCookie(p)) pendingPickups.Enqueue(p);
+        }
+    }
+
+    private static bool IsCookie(ItemPickup p)
+    {
+        string n = p.name;
+        var cs = CookieSpawner.Instance;
+        if (cs != null && cs.cookiePrefab != null &&
+            n.StartsWith(cs.cookiePrefab.name, StringComparison.OrdinalIgnoreCase)) return true;
+
+        return n.IndexOf("cookie", StringComparison.OrdinalIgnoreCase) >= 0
+            || n.IndexOf("sušen", StringComparison.OrdinalIgnoreCase) >= 0
+            || n.IndexOf("susen", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    private void CreatePickupLod(ItemPickup p)
+    {
+        if (p == null) return;
+        var root = p.gameObject;
+        if (!root.activeInHierarchy || root.GetComponent<LODGroup>() != null) return;
+
+        var meshRenderers = root.GetComponentsInChildren<MeshRenderer>(false);
+        if (meshRenderers.Length == 0) return;
+        if (!TryLocalBounds(root.transform, meshRenderers, out Bounds lb)) return;
+
+        // --- válec o velikosti sušenky (osa válce = nejtenčí rozměr, sušenka je plochý disk)
+        var proxy = new GameObject("LOD_Proxy");
+        var pt = proxy.transform;
+        pt.SetParent(root.transform, false);
+        pt.localPosition = lb.center;
+
+        Vector3 e = lb.size;
+        if (e.y <= e.x && e.y <= e.z)
+        {
+            pt.localRotation = Quaternion.identity;
+            pt.localScale = new Vector3((e.x + e.z) * 0.5f, e.y * 0.5f, (e.x + e.z) * 0.5f);
+        }
+        else if (e.x <= e.z)
+        {
+            pt.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            pt.localScale = new Vector3((e.y + e.z) * 0.5f, e.x * 0.5f, (e.y + e.z) * 0.5f);
+        }
+        else
+        {
+            pt.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            pt.localScale = new Vector3((e.x + e.y) * 0.5f, e.z * 0.5f, (e.x + e.y) * 0.5f);
+        }
+
+        proxy.AddComponent<MeshFilter>().sharedMesh = GetCylinder();
+        var pr = proxy.AddComponent<MeshRenderer>();
+        pr.sharedMaterial = meshRenderers[0].sharedMaterial;
+        pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        pr.receiveShadows = false;
+
+        // --- práh přepnutí: výška sušenky na obrazovce ve vzdálenosti PickupSwitchDistance
+        Vector3 ls = root.transform.lossyScale;
+        float worldSize = Mathf.Max(e.x, Mathf.Max(e.y, e.z)) * Mathf.Max(ls.x, Mathf.Max(ls.y, ls.z));
+        var cam = Camera.main;
+        float fov = cam != null ? cam.fieldOfView : 60f;
+        float nearHeight = worldSize / (2f * PickupSwitchDistance * Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad));
+        nearHeight = Mathf.Clamp(nearHeight, 0.001f, 0.9f);
+
+        var model = new Renderer[meshRenderers.Length];
+        for (int i = 0; i < model.Length; i++) model[i] = meshRenderers[i];
+
+        var lods = new LOD[2];
+        lods[0] = new LOD(nearHeight, model);            // blízko: model
+        lods[1] = new LOD(0f, new Renderer[] { pr });    // daleko: válec (nikdy nezmizí)
+
+        var g = root.AddComponent<LODGroup>();
+        g.fadeMode = LODFadeMode.None;
+        g.SetLODs(lods);
+        g.RecalculateBounds();
+        pickupLods++;
+    }
+
+    private static bool TryLocalBounds(Transform root, MeshRenderer[] rs, out Bounds result)
+    {
+        bool has = false;
+        result = new Bounds();
+        foreach (var r in rs)
+        {
+            var mf = r.GetComponent<MeshFilter>();
+            if (mf == null || mf.sharedMesh == null) continue;
+
+            Bounds mb = mf.sharedMesh.bounds;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = mb.center + new Vector3(
+                    (i & 1) == 0 ? -mb.extents.x : mb.extents.x,
+                    (i & 2) == 0 ? -mb.extents.y : mb.extents.y,
+                    (i & 4) == 0 ? -mb.extents.z : mb.extents.z);
+                Vector3 pt = root.InverseTransformPoint(mf.transform.TransformPoint(corner));
+                if (!has) { result = new Bounds(pt, Vector3.zero); has = true; }
+                else result.Encapsulate(pt);
+            }
+        }
+        return has;
+    }
+
+    private Mesh GetCylinder()
+    {
+        if (cylinderMesh == null)
+        {
+            var tmp = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cylinderMesh = tmp.GetComponent<MeshFilter>().sharedMesh;
+            var col = tmp.GetComponent<Collider>();
+            if (col != null) col.enabled = false;
+            Destroy(tmp);
+        }
+        return cylinderMesh;
+    }
+
+    // ---------------------------------------------------------------- ladění (F8)
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private bool showDebug;
+
+    private void OnGUI()
+    {
+        if (!showDebug) return;
+        GUI.Label(new Rect(12, 12, 900, 28),
+            "Auto-LOD: " + entries.Count + " malých objektů (práh " + sweepCull.ToString("0.000") + ")  |  sušenek s LOD: "
+            + pickupLods + "  |  ve frontě: " + (pending.Count + pendingPickups.Count)
+            + "  |  lodBias: " + QualitySettings.lodBias.ToString("0.00"));
+    }
+#endif
 }

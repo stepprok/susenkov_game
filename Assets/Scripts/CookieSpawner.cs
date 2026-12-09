@@ -40,6 +40,21 @@ public class CookieSpawner : MonoBehaviour
     public float freezeAfterSeconds = 2.5f;
     public int solverIterations = 3;
 
+    [Header("LOD: válec (daleko) ↔ model sušenky (blízko)")]
+    public bool useLod = true;
+    [Tooltip("Do této vzdálenosti od hráče (m) se zobrazí model sušenky, dál jen válec.")]
+    public float lodNearDistance = 20f;
+    [Tooltip("Rezerva proti blikání: zpět na válec se přepne až za (near + hystereze).")]
+    public float lodHysteresis = 3f;
+    [Tooltip("Jak často (s) se kontroluje vzdálenost sušenek od hráče.")]
+    public float lodCheckInterval = 0.25f;
+    [Tooltip("Průměr válce v lokálních jednotkách prefabu sušenky.")]
+    public float lodDiameter = 1f;
+    [Tooltip("Výška (tloušťka) válce v lokálních jednotkách prefabu sušenky.")]
+    public float lodHeight = 0.2f;
+    [Tooltip("Materiál válce. Prázdné = vezme se materiál z modelu sušenky.")]
+    public Material lodMaterial;
+
     /// <summary>Poloměr, za kterým se sušenky mažou.</summary>
     public float DespawnRadius => spawnRadius + despawnMargin;
 
@@ -50,7 +65,11 @@ public class CookieSpawner : MonoBehaviour
 
     private Transform playerT;
     private float nextDespawnCheck;
+    private float nextLodCheck;
     private readonly List<ItemPickup> despawnTemp = new List<ItemPickup>();
+
+    private readonly HashSet<CookieLOD> lodSet = new HashSet<CookieLOD>();
+    private static Mesh cylinderMesh;
 
     private void Awake()
     {
@@ -82,19 +101,92 @@ public class CookieSpawner : MonoBehaviour
             nextDespawnCheck = Time.time + despawnCheckInterval;
             DespawnFarCookies();
         }
+
+        if (useLod && Time.time >= nextLodCheck)
+        {
+            nextLodCheck = Time.time + lodCheckInterval;
+            UpdateLod();
+        }
     }
 
-    private void DespawnFarCookies()
+    private Transform GetPlayer()
     {
         if (playerT == null)
         {
             var p = GameObject.FindGameObjectWithTag("Player");
-            if (p == null) return;
-            playerT = p.transform;
+            if (p != null) playerT = p.transform;
         }
+        return playerT;
+    }
+
+    // ───────────────────────── LOD ─────────────────────────
+
+    private static Mesh GetCylinderMesh()
+    {
+        if (cylinderMesh == null)
+        {
+            var tmp = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cylinderMesh = tmp.GetComponent<MeshFilter>().sharedMesh;
+            Destroy(tmp);
+        }
+        return cylinderMesh;
+    }
+
+    /// <summary>
+    /// Zaregistruje sušenku do LOD systému (daleko válec, blízko model).
+    /// Volej po spawnu každé sušenky; použít jde i z DynamicCookieSpawner.
+    /// </summary>
+    public void RegisterLod(GameObject cookie)
+    {
+        if (!useLod || cookie == null) return;
+
+        if (!cookie.TryGetComponent(out CookieLOD lod))
+            lod = cookie.AddComponent<CookieLOD>();
+
+        lod.Init(GetCylinderMesh(), lodMaterial, lodDiameter, lodHeight);
+        lodSet.Add(lod);
+    }
+
+    public void UnregisterLod(CookieLOD lod)
+    {
+        lodSet.Remove(lod);
+    }
+
+    private void UpdateLod()
+    {
+        var pt = GetPlayer();
+        if (pt == null) return;
+
+        float nearSq = lodNearDistance * lodNearDistance;
+        float farLimit = lodNearDistance + lodHysteresis;
+        float farSq = farLimit * farLimit;
+        Vector3 pp = pt.position;
+
+        foreach (var lod in lodSet)
+        {
+            if (lod == null) continue;
+            float dSq = (lod.transform.position - pp).sqrMagnitude;
+
+            if (lod.IsNear)
+            {
+                if (dSq > farSq) lod.SetNear(false);
+            }
+            else
+            {
+                if (dSq < nearSq) lod.SetNear(true);
+            }
+        }
+    }
+
+    // ───────────────────────── Mazání ─────────────────────────
+
+    private void DespawnFarCookies()
+    {
+        var pt = GetPlayer();
+        if (pt == null) return;
 
         float limitSq = DespawnRadius * DespawnRadius;
-        Vector3 pp = playerT.position;
+        Vector3 pp = pt.position;
 
         despawnTemp.Clear();
         despawnTemp.AddRange(ItemPickup.All);
@@ -107,6 +199,8 @@ public class CookieSpawner : MonoBehaviour
             if (d.sqrMagnitude > limitSq) Destroy(c.gameObject);
         }
     }
+
+    // ───────────────────────── Pool ─────────────────────────
 
     private IEnumerator PrewarmRoutine()
     {
@@ -138,6 +232,8 @@ public class CookieSpawner : MonoBehaviour
         return n;
     }
 
+    // ───────────────────────── Déšť ─────────────────────────
+
     public void TriggerCookieRain(Vector3 playerPosition)
     {
         if (isTriggered) return;
@@ -162,6 +258,7 @@ public class CookieSpawner : MonoBehaviour
                 var cookie = GetCookie();
                 cookie.transform.SetPositionAndRotation(spawnPosition, Random.rotation);
                 cookie.SetActive(true);
+                RegisterLod(cookie);   // ← na začátku jen válec, model až zblízka
                 rainCookies.Add(cookie);
 
                 if (cookie.TryGetComponent(out Rigidbody rb))
@@ -264,6 +361,8 @@ public class CookieSpawner : MonoBehaviour
         DrawCircle(transform.position, spawnRadius);
         Gizmos.color = Color.blue;
         DrawCircle(transform.position, minSpawnRadius);
+        Gizmos.color = Color.yellow;
+        DrawCircle(transform.position, lodNearDistance);
     }
 
     private void DrawCircle(Vector3 c, float r)

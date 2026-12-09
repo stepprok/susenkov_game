@@ -24,12 +24,73 @@ public static class PlayerProfile
         return c.Length >= 3 && c.Length <= 16;
     }
 
+    // ------------------------------------------------ ULOŽENÝ POSTUP
+    // Všechny savy jsou v jedné složce "Data" (šifrovaný soubor, jeden na profil):
+    //   <persistentDataPath>/Data/github_franta.sav
+    //   <persistentDataPath>/Data/local_franta.sav
+    //   <persistentDataPath>/Data/guest.sav           (nepřihlášený hráč)
+    // Obsah je šifrovaný (viz SaveFile.cs), ručně upravit nejde.
+    // Na Windows: %USERPROFILE%\AppData\LocalLow\<Company>\<Produkt>\Data
+
+    public static string DataFolder =>
+        System.IO.Path.Combine(Application.persistentDataPath, "Data");
+
+    static string LegacyFolder =>
+        System.IO.Path.Combine(Application.persistentDataPath, "Saves");
+
     public static string SaveFileName =>
+        IsSet ? Provider + "_" + Sanitize(Nickname) + ".sav" : "guest.sav";
+
+    // název v původním formátu (složka Saves), kvůli převodu starých savů
+    static string LegacyFileName =>
         IsSet ? "save_" + Provider + "_" + Sanitize(Nickname) + ".json" : "save1.json";
 
-    public static string SavePath =>
-        System.IO.Path.Combine(Application.persistentDataPath, "Saves", SaveFileName);
+    /// <summary>Plná cesta k savu aktuálního profilu. Složka se vytvoří, starý save se převede.</summary>
+    public static string SavePath
+    {
+        get
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(DataFolder);
+                MigrateLegacy();
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Profile] Složku Data se nepodařilo připravit: " + e.Message);
+            }
+            return System.IO.Path.Combine(DataFolder, SaveFileName);
+        }
+    }
 
+    /// <summary>Čitelná (nešifrovaná) varianta savu, jen pro vývoj. Viz SaveManager.</summary>
+    public static string PlainDebugPath =>
+        System.IO.Path.ChangeExtension(SavePath, ".json");
+
+    // Jen v editoru a development buildu: starý nešifrovaný save ze složky Saves se zkopíruje do Data
+    // jako .json a SaveManager ho při startu zašifruje. V release buildu se staré savy nepřebírají,
+    // protože by šly použít ke cheatování.
+    static void MigrateLegacy()
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        string plainPath = System.IO.Path.Combine(DataFolder, System.IO.Path.GetFileNameWithoutExtension(SaveFileName) + ".json");
+        string newPath = System.IO.Path.Combine(DataFolder, SaveFileName);
+        string oldPath = System.IO.Path.Combine(LegacyFolder, LegacyFileName);
+        if (System.IO.File.Exists(newPath) || System.IO.File.Exists(plainPath) || !System.IO.File.Exists(oldPath)) return;
+
+        System.IO.File.Copy(oldPath, plainPath);
+        Debug.Log("[Profile] Starý save zkopírován k importu: " + oldPath + "  ->  " + plainPath);
+#endif
+    }
+
+    /// <summary>Otevře složku Data v průzkumníku (hodí se na hledání savů).</summary>
+    public static void OpenDataFolder()
+    {
+        try { System.IO.Directory.CreateDirectory(DataFolder); } catch { }
+        Application.OpenURL("file://" + DataFolder.Replace("\\", "/"));
+    }
+
+    // ------------------------------------------------ PŘIHLÁŠENÍ
     public static void Set(string nick, string provider, string id = "", string token = "", string avatar = "")
     {
         Nickname = nick; Provider = provider; ExternalId = id; Token = token; AvatarUrl = avatar;

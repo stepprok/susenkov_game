@@ -5,6 +5,7 @@ using UnityEngine;
 /// <summary>
 /// Udržuje sušenky na zemi v kruhu kolem hráče. Poloměry, prefab a raycast bere z CookieSpawner.
 /// Sušenky se spawnují kousek nad zemí, spadnou a usadí se. Když se propadnou pod povrch, opraví se.
+/// Daleko od hráče je sušenka jen válec, zblízka se zobrazí model (viz CookieSpawner.RegisterLod).
 /// </summary>
 public class DynamicCookieSpawner : MonoBehaviour
 {
@@ -99,6 +100,7 @@ public class DynamicCookieSpawner : MonoBehaviour
                 Vector3 spawnPos = groundPos + Vector3.up * dropHeight;
                 var cookie = Instantiate(cs.cookiePrefab, spawnPos, Random.rotation);
                 cookie.SetActive(true);
+                cs.RegisterLod(cookie);   // ← daleko jen válec, model až zblízka
                 activeCookies.Add(cookie);
                 StartCoroutine(SettleRoutine(cookie, groundPos.y));
             }

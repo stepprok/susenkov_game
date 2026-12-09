@@ -131,6 +131,7 @@
     <Compile Include="Assets\Scripts\GameAudio.cs" />
     <Compile Include="Assets\Scripts\InventoryManager.cs" />
     <Compile Include="Assets\Scripts\HelpScreenUI.cs" />
+    <Compile Include="Assets\Scripts\CookieLOD.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_DigitValidator.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_FrameRateCounter.cs" />
     <Compile Include="Assets\Scripts\ClockSystem.cs" />
@@ -148,6 +149,7 @@
     <Compile Include="Assets\Scripts\TraderUI.cs" />
     <Compile Include="Assets\Scripts\FlashlightController.cs" />
     <Compile Include="Assets\Scripts\SettingsManager.cs" />
+    <Compile Include="Assets\Scripts\SaveFile.cs" />
     <Compile Include="Assets\Scripts\CookieSpawnAni.cs" />
     <Compile Include="Assets\Scripts\RiverSubdivide.cs" />
     <Compile Include="Assets\Scripts\UpgradeManager.cs" />
@@ -166,6 +168,7 @@
     <Compile Include="Assets\Assets\People\CityPeople\Demo_Scenes\Scripts\PackageExporterRefs.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TextMeshProFloatingText.cs" />
     <Compile Include="Assets\Scripts\AccountManager.cs" />
+    <Compile Include="Assets\Scripts\ItemCatalog.cs" />
     <Compile Include="Assets\Scripts\LoadingScreen.cs" />
     <Compile Include="Assets\Scripts\SFX.cs" />
   </ItemGroup>

@@ -16,8 +16,31 @@ public class NPCTrader : MonoBehaviour
     public float interactDistance = 3.5f;
     public int numberOfOffers = 3; // Kolik věcí NPC nabízí najednou
 
-    [Header("Seznam všech předmětů a šancí (Automaticky předvyplněno)")]
+    [Header("Násobky cen podle vzácnosti (Běžné zůstávají na 1×)")]
+    [Tooltip("Neobvyklé věci (třída 3-4)")]
+    public float uncommonPriceMultiplier = 1.5f;
+    [Tooltip("Vzácné / epické věci (třída 5-6)")]
+    public float rarePriceMultiplier = 2f;
+    [Tooltip("Legendární věci (třída 7-8)")]
+    public float legendaryPriceMultiplier = 3f;
+
+    [Header("Katalog věcí")]
+    [Tooltip("Zapnuto = NPC nabízí stovky věcí z ItemCatalog. Vypnuto = jen původních 36.")]
+    public bool useExtendedCatalog = true;
+
+    [Header("Seznam všech předmětů a šancí (Automaticky předvyplněno, když je prázdný)")]
     public List<ItemChanceConfig> allPossibleItems = new List<ItemChanceConfig>();
+
+    // Vzácnost se bere z třídy věci v ItemCatalog (1-2 Běžné, 3-4 Neobvyklé, 5-6 Vzácné, 7-8 Legendární).
+    // Věc, která v katalogu není, je Běžná (1×).
+    private float PriceMultiplierFor(string itemName)
+    {
+        int tier = ItemCatalog.TierOf(itemName);
+        if (tier >= 7) return legendaryPriceMultiplier;
+        if (tier >= 5) return rarePriceMultiplier;
+        if (tier >= 3) return uncommonPriceMultiplier;
+        return 1f;
+    }
 
     private List<TradeOffer> generatedOffers = new List<TradeOffer>();
     private Transform playerTransform;
@@ -38,51 +61,19 @@ public class NPCTrader : MonoBehaviour
 
     private void InitializeItemsWithChances()
     {
-        // --- 1. SURVIVAL TOOLS (Vysoká šance - běžné věci) ---
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "RoughKnife", minCookies = 2, maxCookies = 5, spawnChanceWeight = 10f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "RoughPickaxe", minCookies = 3, maxCookies = 6, spawnChanceWeight = 10f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "RoughAxe", minCookies = 3, maxCookies = 6, spawnChanceWeight = 10f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "RoughSpear", minCookies = 4, maxCookies = 7, spawnChanceWeight = 9f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "RoughShovel", minCookies = 3, maxCookies = 6, spawnChanceWeight = 10f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "RoughHoe", minCookies = 2, maxCookies = 5, spawnChanceWeight = 10f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "RoughHammer", minCookies = 3, maxCookies = 6, spawnChanceWeight = 10f });
+        // všechny věci, třídy, ceny a šance jsou v ItemCatalog.cs (a stejné třídy používá výkup ve StallManageru)
+        foreach (var it in ItemCatalog.All)
+        {
+            if (!useExtendedCatalog && !it.original) continue;
 
-        // --- 2. MODERN TOOLS & WEAPONS (Střední šance) ---
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "MetalKnife", minCookies = 8, maxCookies = 15, spawnChanceWeight = 7f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "MetalPickaxe", minCookies = 10, maxCookies = 18, spawnChanceWeight = 6f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "MetalAxe", minCookies = 10, maxCookies = 18, spawnChanceWeight = 6f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "MetalSpear", minCookies = 12, maxCookies = 20, spawnChanceWeight = 5f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "MetalShovel", minCookies = 9, maxCookies = 16, spawnChanceWeight = 6f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "MetalHoe", minCookies = 8, maxCookies = 14, spawnChanceWeight = 7f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "MetalHammer", minCookies = 10, maxCookies = 18, spawnChanceWeight = 6f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "ClaveHammer", minCookies = 12, maxCookies = 22, spawnChanceWeight = 5f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "WoodenBat", minCookies = 8, maxCookies = 15, spawnChanceWeight = 7f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "MetalBat", minCookies = 14, maxCookies = 25, spawnChanceWeight = 5f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "GolfBat", minCookies = 20, maxCookies = 35, spawnChanceWeight = 4f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "GolfClub", minCookies = 20, maxCookies = 35, spawnChanceWeight = 4f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "Katana", minCookies = 30, maxCookies = 50, spawnChanceWeight = 2f }); // Vzácná
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "BarnFork", minCookies = 10, maxCookies = 18, spawnChanceWeight = 6f });
-
-        // --- 3. MAGICAL TOOLS (Nízká šance - velmi vzácné) ---
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "Scythe", minCookies = 40, maxCookies = 70, spawnChanceWeight = 1.5f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "Staff", minCookies = 45, maxCookies = 80, spawnChanceWeight = 1.2f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "Wand", minCookies = 35, maxCookies = 60, spawnChanceWeight = 2.0f });
-
-        // --- 4. CONTAINERS & BREAKABLE OBJECTS ---
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "Chest", minCookies = 15, maxCookies = 25, spawnChanceWeight = 5f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "Bag", minCookies = 5, maxCookies = 10, spawnChanceWeight = 8f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "Barrel", minCookies = 6, maxCookies = 12, spawnChanceWeight = 7f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "Bowl", minCookies = 2, maxCookies = 4, spawnChanceWeight = 10f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "Plate", minCookies = 2, maxCookies = 4, spawnChanceWeight = 10f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "Vase", minCookies = 5, maxCookies = 10, spawnChanceWeight = 8f });
-
-        // --- 5. LAMPS & INSTRUMENTS ---
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "CeilingLamp", minCookies = 10, maxCookies = 18, spawnChanceWeight = 5f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "WallLamp", minCookies = 8, maxCookies = 15, spawnChanceWeight = 6f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "Steampunk", minCookies = 12, maxCookies = 22, spawnChanceWeight = 4f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "Flute", minCookies = 15, maxCookies = 28, spawnChanceWeight = 4f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "Guitar", minCookies = 25, maxCookies = 45, spawnChanceWeight = 2.5f });
-        allPossibleItems.Add(new ItemChanceConfig { rewardName = "PanFlute", minCookies = 18, maxCookies = 32, spawnChanceWeight = 3f });
+            allPossibleItems.Add(new ItemChanceConfig
+            {
+                rewardName = it.name,
+                minCookies = it.minCookies,
+                maxCookies = it.maxCookies,
+                spawnChanceWeight = useExtendedCatalog ? it.weight : it.weightBase
+            });
+        }
     }
 
     private void GenerateOffers()
@@ -98,10 +89,14 @@ public class NPCTrader : MonoBehaviour
             ItemChanceConfig chosenConfig = GetRandomItemByChance(availablePool);
             availablePool.Remove(chosenConfig); // Aby NPC nenabízelo dvakrát to samé
 
+            // základní cena z rozsahu min-max, pak násobek podle vzácnosti
+            int baseCookies = Random.Range(chosenConfig.minCookies, chosenConfig.maxCookies + 1);
+            int finalCookies = Mathf.Max(1, Mathf.RoundToInt(baseCookies * PriceMultiplierFor(chosenConfig.rewardName)));
+
             TradeOffer offer = new TradeOffer
             {
                 rewardName = chosenConfig.rewardName,
-                requiredCookies = Random.Range(chosenConfig.minCookies, chosenConfig.maxCookies + 1)
+                requiredCookies = finalCookies
             };
             generatedOffers.Add(offer);
         }
