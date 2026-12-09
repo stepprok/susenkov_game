@@ -629,7 +629,7 @@ public class AutoLod : MonoBehaviour
     private readonly List<Entry> entries = new List<Entry>(2048);
     private readonly Queue<Renderer> pending = new Queue<Renderer>(2048);
     private readonly Queue<ItemPickup> pendingPickups = new Queue<ItemPickup>(256);
-    private readonly HashSet<int> known = new HashSet<int>();
+    private readonly HashSet<EntityId> known = new HashSet<EntityId>();
 
     private float sweepCull = -1f;
     private int sweepIndex = -1;
@@ -739,7 +739,7 @@ public class AutoLod : MonoBehaviour
 
     private void CreateCullLod(Renderer r)
     {
-        if (r == null || !known.Add(r.GetInstanceID())) return;
+        if (r == null || !known.Add(r.GetEntityId())) return;
 
         var go = r.gameObject;
         if (!r.enabled || !go.activeInHierarchy) return;
@@ -767,7 +767,7 @@ public class AutoLod : MonoBehaviour
     {
         foreach (var p in ItemPickup.All)
         {
-            if (p == null || !known.Add(p.GetInstanceID())) continue;
+            if (p == null || !known.Add(p.GetEntityId())) continue;
             if (IsCookie(p)) pendingPickups.Enqueue(p);
         }
     }
