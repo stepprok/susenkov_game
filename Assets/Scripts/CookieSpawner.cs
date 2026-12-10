@@ -40,6 +40,12 @@ public class CookieSpawner : MonoBehaviour
     public float freezeAfterSeconds = 2.5f;
     public int solverIterations = 3;
 
+    [Header("LOD optimalizace")]
+public int lodObjectsPerFrame = 200;
+private int lodUpdateIndex = 0;
+private readonly List<CookieLOD> lodList =
+    new List<CookieLOD>();
+
     
 [Header("LOD: 4 urovne detailu")]
 
@@ -58,7 +64,7 @@ public float lodFarDistance = 500f;
 public float lodCullDistance = 1000f;
 
 [Tooltip("Kontrola LOD v sekundach")]
-public float lodCheckInterval = 0.3f;
+public float lodCheckInterval = 0.5f;
 
 [Tooltip("Prumer valce")]
 public float lodDiameter = 1f;
@@ -83,7 +89,6 @@ public Material lodMaterial;
     private float nextLodCheck;
     private readonly List<ItemPickup> despawnTemp = new List<ItemPickup>();
 
-    private readonly HashSet<CookieLOD> lodSet = new HashSet<CookieLOD>();
     private static Mesh cylinderMesh;
 
     private void Awake()
@@ -152,57 +157,84 @@ public Material lodMaterial;
     /// Volej po spawnu každé sušenky; použít jde i z DynamicCookieSpawner.
     /// </summary>
     public void RegisterLod(GameObject cookie)
-    {
-        if (!useLod || cookie == null) return;
-
-        if (!cookie.TryGetComponent(out CookieLOD lod))
-            lod = cookie.AddComponent<CookieLOD>();
-
-        lod.Init(GetCylinderMesh(), lodMaterial, lodDiameter, lodHeight);
-        lodSet.Add(lod);
-        var pt = GetPlayer();
-
-if (pt != null)
 {
-    float distance =
-        Vector3.Distance(cookie.transform.position, pt.position);
+    if (!useLod || cookie == null)
+        return;
 
-    if (distance <= lodNearDistance)
-        lod.SetLOD(0);
-    else if (distance <= lodMediumDistance)
-        lod.SetLOD(1);
-    else if (distance <= lodFarDistance)
-        lod.SetLOD(2);
-    else
-        lod.SetLOD(3);
-}
+    if (!cookie.TryGetComponent(out CookieLOD lod))
+        lod = cookie.AddComponent<CookieLOD>();
+
+    lod.Init(
+        GetCylinderMesh(),
+        lodMaterial,
+        lodDiameter,
+        lodHeight
+    );
+
+    if (!lodList.Contains(lod))
+        lodList.Add(lod);
+
+    Transform pt = GetPlayer();
+
+    if (pt != null)
+    {
+        float d = Vector3.Distance(
+            cookie.transform.position,
+            pt.position
+        );
+
+        if (d <= lodNearDistance)
+            lod.SetLOD(0);
+        else if (d <= lodMediumDistance)
+            lod.SetLOD(1);
+        else if (d <= lodFarDistance)
+            lod.SetLOD(2);
+        else
+            lod.SetLOD(3);
     }
+}
 
     public void UnregisterLod(CookieLOD lod)
-    {
-        lodSet.Remove(lod);
-    }
+{
+    lodList.Remove(lod);
+
+    if (lodUpdateIndex >= lodList.Count)
+        lodUpdateIndex = 0;
+}
 
     
+
 private void UpdateLod()
 {
-    var pt = GetPlayer();
-    if (pt == null) return;
+    Transform pt = GetPlayer();
+    if (pt == null || lodList.Count == 0)
+        return;
 
-    Vector3 pp = pt.position;
+    Vector3 playerPos = pt.position;
 
     float nearSq = lodNearDistance * lodNearDistance;
     float mediumSq = lodMediumDistance * lodMediumDistance;
     float farSq = lodFarDistance * lodFarDistance;
     float cullSq = lodCullDistance * lodCullDistance;
 
-    foreach (var lod in lodSet)
+    int processed = 0;
+
+    while (processed < lodObjectsPerFrame &&
+           processed < lodList.Count)
     {
+        if (lodUpdateIndex >= lodList.Count)
+            lodUpdateIndex = 0;
+
+        CookieLOD lod = lodList[lodUpdateIndex];
+
+        lodUpdateIndex++;
+        processed++;
+
         if (lod == null)
             continue;
 
         float distanceSq =
-            (lod.transform.position - pp).sqrMagnitude;
+            (lod.transform.position - playerPos).sqrMagnitude;
 
         int level;
 
@@ -212,14 +244,13 @@ private void UpdateLod()
             level = 1;
         else if (distanceSq <= farSq)
             level = 2;
-        else if (distanceSq <= cullSq)
-            level = 3;
         else
             level = 3;
 
         lod.SetLOD(level);
     }
 }
+
 
 
     // ───────────────────────── Mazání ─────────────────────────
@@ -297,13 +328,38 @@ private void UpdateLod()
         {
             for (int i = 0; i < spawnPerFrame && spawnedCount < cookieCount; i++)
             {
-                Vector3 spawnPosition = GetSpawnPosition(playerPosition);
+                Vector3 spawnPosition = Position(playerPosition);
 
-                var cookie = GetCookie();
-                cookie.transform.SetPositionAndRotation(spawnPosition, Random.rotation);
-                cookie.SetActive(true);
-                RegisterLod(cookie);   // ← na začátku jen válec, model až zblízka
-                rainCookies.Add(cookie);
+                
+var cookie = GetCookie();
+
+cookie.transform.rotation = Quaternion.Euler(
+    0f,
+    Random.Range(0f, 360f),
+    0f
+);
+
+cookie.SetActive(true);
+
+// Umistit primo na zem
+PlaceCookieOnGround(cookie, spawnPosition);
+
+// Registrace LOD
+RegisterLod(cookie);
+
+rainCookies.Add(cookie);
+
+// Fyzika zustane vypnuta.
+// Sussenka uz nemusi padat ani se usazovat.
+if (cookie.TryGetComponent(out Rigidbody rb))
+{
+    rb.linearVelocity = Vector3.zero;
+    rb.angularVelocity = Vector3.zero;
+    rb.isKinematic = true;
+    rb.solverIterations = 1;
+    rb.solverVelocityIterations = 1;
+}
+
 
                 if (cookie.TryGetComponent(out Rigidbody rb))
                 {
@@ -373,31 +429,89 @@ private void UpdateLod()
     }
 
     /// <summary>Náhodný bod v mezikruží kolem hráče, nad zemí nalezenou raycastem.</summary>
-    private Vector3 GetSpawnPosition(Vector3 center)
+    
+private Vector3 GetSpawnPosition(Vector3 center)
+{
+    float minSq = minSpawnRadius * minSpawnRadius;
+    float maxSq = spawnRadius * spawnRadius;
+
+    for (int attempt = 0; attempt < 12; attempt++)
     {
-        float minSq = minSpawnRadius * minSpawnRadius;
-        float maxSq = spawnRadius * spawnRadius;
+        float r = Mathf.Sqrt(Random.Range(minSq, maxSq));
+        float a = Random.Range(0f, Mathf.PI * 2f);
 
-        for (int attempt = 0; attempt < 6; attempt++)
+        float x = center.x + Mathf.Cos(a) * r;
+        float z = center.z + Mathf.Sin(a) * r;
+
+        Vector3 origin = new Vector3(
+            x,
+            center.y + rayStartHeight,
+            z
+        );
+
+        if (Physics.Raycast(
+            origin,
+            Vector3.down,
+            out RaycastHit hit,
+            rayLength,
+            groundMask,
+            QueryTriggerInteraction.Ignore))
         {
-            float r = Mathf.Sqrt(Random.Range(minSq, maxSq));
-            float a = Random.Range(0f, Mathf.PI * 2f);
-            float x = center.x + Mathf.Cos(a) * r;
-            float z = center.z + Mathf.Sin(a) * r;
+            if (Mathf.Abs(hit.point.y - center.y) > maxHeightDiff)
+                continue;
 
-            Vector3 origin = new Vector3(x, center.y + rayStartHeight, z);
-            if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, rayLength, groundMask,
-                QueryTriggerInteraction.Ignore))
-            {
-                if (Mathf.Abs(hit.point.y - center.y) > maxHeightDiff) continue;
-                return hit.point + Vector3.up * (spawnHeight + Random.Range(0f, 10f));
-            }
+            // Presny bod na povrchu zeme
+            return hit.point;
         }
-
-        float rr = Mathf.Sqrt(Random.Range(minSq, maxSq));
-        float aa = Random.Range(0f, Mathf.PI * 2f);
-        return center + new Vector3(Mathf.Cos(aa) * rr, spawnHeight + Random.Range(0f, 10f), Mathf.Sin(aa) * rr);
     }
+
+    return center;
+}
+
+
+private void PlaceCookieOnGround(
+    GameObject cookie,
+    Vector3 groundPoint)
+{
+    cookie.transform.position = groundPoint;
+
+    // Vsechny susenky zustanou vodorovne.
+    Vector3 angles = cookie.transform.eulerAngles;
+
+    cookie.transform.rotation = Quaternion.Euler(
+        0f,
+        angles.y,
+        0f
+    );
+
+    Collider[] colliders =
+        cookie.GetComponentsInChildren<Collider>();
+
+    float lowestPoint = float.MaxValue;
+    bool foundCollider = false;
+
+    foreach (Collider col in colliders)
+    {
+        if (col == null || !col.enabled || col.isTrigger)
+            continue;
+
+        lowestPoint = Mathf.Min(
+            lowestPoint,
+            col.bounds.min.y
+        );
+
+        foundCollider = true;
+    }
+
+    if (foundCollider)
+    {
+        float correction = groundPoint.y - lowestPoint;
+
+        cookie.transform.position +=
+            Vector3.up * correction;
+    }
+}
+
 
     private void OnDrawGizmosSelected()
     {
