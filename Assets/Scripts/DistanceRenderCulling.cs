@@ -50,16 +50,28 @@ public class DistanceRenderCulling : MonoBehaviour
         UpdateAll();
     }
 
-    void CollectRenderers()
+    
+void CollectRenderers()
+{
+    renderers.Clear();
+
+    Renderer[] found = mapRoot != null
+        ? mapRoot.GetComponentsInChildren<Renderer>(true)
+        : FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+
+    foreach (Renderer r in found)
     {
-        renderers.Clear();
+        if (r == null)
+            continue;
 
-        Renderer[] found = mapRoot != null
-            ? mapRoot.GetComponentsInChildren<Renderer>(true)
-            : FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+        // Sušenky si spravuji vlastni LOD system.
+        if (r.GetComponentInParent<CookieLOD>() != null)
+            continue;
 
-        renderers.AddRange(found);
+        renderers.Add(r);
     }
+}
+
 
     // Jednorázově projde všechny objekty (použito při startu)
     void UpdateAll()
