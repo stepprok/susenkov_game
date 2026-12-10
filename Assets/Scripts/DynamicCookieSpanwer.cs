@@ -98,7 +98,17 @@ public class DynamicCookieSpawner : MonoBehaviour
             if (TryGetGroundPosition(out Vector3 groundPos))
             {
                 Vector3 spawnPos = groundPos + Vector3.up * dropHeight;
-                var cookie = Instantiate(cs.cookiePrefab, spawnPos, Random.rotation);
+                Quaternion cookieRotation = Quaternion.Euler(
+    0f,
+    Random.Range(0f, 360f),
+    0f
+);
+
+var cookie = Instantiate(
+    cs.cookiePrefab,
+    spawnPos,
+    cookieRotation
+);
                 cookie.SetActive(true);
                 cs.RegisterLod(cookie);   // ← daleko jen válec, model až zblízka
                 activeCookies.Add(cookie);
