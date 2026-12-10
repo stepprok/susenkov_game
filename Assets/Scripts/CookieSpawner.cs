@@ -40,20 +40,35 @@ public class CookieSpawner : MonoBehaviour
     public float freezeAfterSeconds = 2.5f;
     public int solverIterations = 3;
 
-    [Header("LOD: válec (daleko) ↔ model sušenky (blízko)")]
-    public bool useLod = true;
-    [Tooltip("Do této vzdálenosti od hráče (m) se zobrazí model sušenky, dál jen válec.")]
-    public float lodNearDistance = 20f;
-    [Tooltip("Rezerva proti blikání: zpět na válec se přepne až za (near + hystereze).")]
-    public float lodHysteresis = 3f;
-    [Tooltip("Jak často (s) se kontroluje vzdálenost sušenek od hráče.")]
-    public float lodCheckInterval = 0.25f;
-    [Tooltip("Průměr válce v lokálních jednotkách prefabu sušenky.")]
-    public float lodDiameter = 1f;
-    [Tooltip("Výška (tloušťka) válce v lokálních jednotkách prefabu sušenky.")]
-    public float lodHeight = 0.2f;
-    [Tooltip("Materiál válce. Prázdné = vezme se materiál z modelu sušenky.")]
-    public Material lodMaterial;
+    
+[Header("LOD: 4 urovne detailu")]
+
+public bool useLod = true;
+
+[Tooltip("Plna susenka")]
+public float lodNearDistance = 20f;
+
+[Tooltip("Hnedy valec")]
+public float lodMediumDistance = 100f;
+
+[Tooltip("Jednoduchy ctverec")]
+public float lodFarDistance = 500f;
+
+[Tooltip("Za touto vzdalenosti se susenka vypne")]
+public float lodCullDistance = 1000f;
+
+[Tooltip("Kontrola LOD v sekundach")]
+public float lodCheckInterval = 0.3f;
+
+[Tooltip("Prumer valce")]
+public float lodDiameter = 1f;
+
+[Tooltip("Vyska valce")]
+public float lodHeight = 0.2f;
+
+[Tooltip("Volitelny material pro LOD")]
+public Material lodMaterial;
+
 
     /// <summary>Poloměr, za kterým se sušenky mažou.</summary>
     public float DespawnRadius => spawnRadius + despawnMargin;
@@ -145,6 +160,22 @@ public class CookieSpawner : MonoBehaviour
 
         lod.Init(GetCylinderMesh(), lodMaterial, lodDiameter, lodHeight);
         lodSet.Add(lod);
+        var pt = GetPlayer();
+
+if (pt != null)
+{
+    float distance =
+        Vector3.Distance(cookie.transform.position, pt.position);
+
+    if (distance <= lodNearDistance)
+        lod.SetLOD(0);
+    else if (distance <= lodMediumDistance)
+        lod.SetLOD(1);
+    else if (distance <= lodFarDistance)
+        lod.SetLOD(2);
+    else
+        lod.SetLOD(3);
+}
     }
 
     public void UnregisterLod(CookieLOD lod)
@@ -152,31 +183,44 @@ public class CookieSpawner : MonoBehaviour
         lodSet.Remove(lod);
     }
 
-    private void UpdateLod()
+    
+private void UpdateLod()
+{
+    var pt = GetPlayer();
+    if (pt == null) return;
+
+    Vector3 pp = pt.position;
+
+    float nearSq = lodNearDistance * lodNearDistance;
+    float mediumSq = lodMediumDistance * lodMediumDistance;
+    float farSq = lodFarDistance * lodFarDistance;
+    float cullSq = lodCullDistance * lodCullDistance;
+
+    foreach (var lod in lodSet)
     {
-        var pt = GetPlayer();
-        if (pt == null) return;
+        if (lod == null)
+            continue;
 
-        float nearSq = lodNearDistance * lodNearDistance;
-        float farLimit = lodNearDistance + lodHysteresis;
-        float farSq = farLimit * farLimit;
-        Vector3 pp = pt.position;
+        float distanceSq =
+            (lod.transform.position - pp).sqrMagnitude;
 
-        foreach (var lod in lodSet)
-        {
-            if (lod == null) continue;
-            float dSq = (lod.transform.position - pp).sqrMagnitude;
+        int level;
 
-            if (lod.IsNear)
-            {
-                if (dSq > farSq) lod.SetNear(false);
-            }
-            else
-            {
-                if (dSq < nearSq) lod.SetNear(true);
-            }
-        }
+        if (distanceSq <= nearSq)
+            level = 0;
+        else if (distanceSq <= mediumSq)
+            level = 1;
+        else if (distanceSq <= farSq)
+            level = 2;
+        else if (distanceSq <= cullSq)
+            level = 3;
+        else
+            level = 3;
+
+        lod.SetLOD(level);
     }
+}
+
 
     // ───────────────────────── Mazání ─────────────────────────
 
