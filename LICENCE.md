@@ -11,7 +11,7 @@ Tento software, včetně zdrojového kódu, herních mechanik, grafiky, modelů,
 
 Zdrojový kód projektu je možné **prohlížet, studovat a používat pro vzdělávací účely**.
 
-**Upravovat zdrojový kód projektu jsou oprávněni pouze učitelé Obchodní akademie Uherské Hradiště (OAUH).**
+**Upravovat zdrojový kód projektu jsou oprávněni pouze učitelé Obchodní akademie, Vyšší odborná školy a Jazyková školy s právem státní jazykové zkoušky Uherské Hradiště (OAUH).**
 
 Toto oprávnění se vztahuje pouze na úpravy prováděné pro výukové, kontrolní nebo vývojové účely v rámci školy. Neuděluje právo projekt dále prodávat, vydávat nebo redistribuovat.
 
@@ -31,7 +31,7 @@ Bez předchozího písemného souhlasu autorů není dovoleno:
 ## Zdrojový kód
 Veřejné zpřístupnění zdrojového kódu slouží především k jeho **prohlížení a studiu**.
 Samotné zpřístupnění repozitáře na GitHubu neznamená udělení práva projekt upravovat, publikovat, distribuovat nebo využívat jeho části v jiných projektech.
-Výjimkou jsou **učitelé OA Uherské Hradiště**, kterým je povoleno zdrojový kód upravovat pro účely výuky, kontroly projektu a souvisejícího vývoje.
+Výjimkou jsou **učitelé OAUH**, kterým je povoleno zdrojový kód upravovat pro účely výuky, kontroly projektu a souvisejícího vývoje.
 
 ## Autorství
 Hra **Sušenkov** byla vytvořena:
