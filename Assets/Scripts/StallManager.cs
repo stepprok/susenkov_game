@@ -90,6 +90,8 @@ public class StallManager : MonoBehaviour
     private bool closing, keyboardMode;
     private float openTime, messageTimer, shownMoney, hookAngle, hookVel, hookScale = 1f;
     private int lastMoneyShown = int.MinValue;
+    private TextMeshProUGUI stockText, stockTimerText;
+    private int lastStockVersion = -1;
     private Color messageBase;
     private Vector2 lastMouse, cursorPos, prevCursorPos;
 
@@ -197,7 +199,12 @@ public class StallManager : MonoBehaviour
         for (int i = 0; i < priceList.Count; i++) normKeys[i] = Norm(priceList[i].itemName);
     }
 
+    /// <summary>Prodejní cena VČETNĚ akcií (to, co hráč opravdu dostane).</summary>
     public float GetItemPrice(string itemName, out int level)
+        => GetBasePrice(itemName, out level) * StockMarket.Multiplier;
+
+    /// <summary>Cena bez akcií.</summary>
+    public float GetBasePrice(string itemName, out int level)
     {
         string n = Norm(itemName);
         if (normKeys == null || normKeys.Length != priceList.Count) RebuildKeys();
@@ -424,7 +431,8 @@ public class StallManager : MonoBehaviour
         detailLevel.text = "ÚROVEŇ " + e.level;
         detailLevel.color = lc;
         detailPrice.text = Money(e.price) + " $";
-        detailOwned.text = "V batohu: ×" + e.count;
+        float basePrice = GetBasePrice(e.name, out _);
+        detailOwned.text = $"Základ {Money(basePrice)} $ × akcie ×{StockMarket.Multiplier:0.0}   •   V batohu: ×{e.count}";
 
         for (int i = 0; i < pips.Length; i++)
             pips[i].color = i < e.level ? lc : new Color(1, 1, 1, 0.12f);
@@ -491,6 +499,7 @@ public class StallManager : MonoBehaviour
         sellImg.color = Color.Lerp(sellImg.color, can ? accentColor : disabledColor, k);
         sellAllImg.color = Color.Lerp(sellAllImg.color, can ? rustColor : disabledColor, k);
 
+        UpdateStockPanel();
         UpdateCursor(dt);
     }
 
@@ -965,6 +974,8 @@ public class StallManager : MonoBehaviour
         detailPrice = Text(right.transform, "", 62, goodColor, FontStyles.Bold, TextAlignmentOptions.Center);
         detailOwned = Text(right.transform, "", 24, mutedColor, FontStyles.Normal, TextAlignmentOptions.Center);
 
+        BuildStockPanel(right.transform);
+
         var spacer = NewUI("Spacer", right.transform);
         spacer.AddComponent<LayoutElement>().flexibleHeight = 1;
 
@@ -975,6 +986,50 @@ public class StallManager : MonoBehaviour
         sellFlag = b1.gameObject.AddComponent<StallHoverFlag>();
         var b2 = CreateButton(right.transform, "PRODAT VŠE", rustColor, out sellAllImg, out sellAllRt, out sellAllLabel, () => Sell(true));
         sellAllFlag = b2.gameObject.AddComponent<StallHoverFlag>();
+    }
+
+    // graf akcií: násobek prodejní ceny, mění se každou minutu (StockMarket)
+    private void BuildStockPanel(Transform parent)
+    {
+        var box = NewUI("Stocks", parent);
+        SetRounded(box.AddComponent<Image>(), darkColor);
+        VLG(box, 6, new RectOffset(16, 16, 10, 12), TextAnchor.UpperLeft, true);
+
+        var head = NewUI("Head", box.transform);
+        head.AddComponent<LayoutElement>().preferredHeight = 32;
+        HLG(head, 10, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleLeft);
+        stockText = Text(head.transform, "", 26, textColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
+        stockText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+        stockTimerText = Text(head.transform, "", 20, mutedColor, FontStyles.Normal, TextAlignmentOptions.MidlineRight);
+        stockTimerText.textWrappingMode = TextWrappingModes.NoWrap;
+
+        var g = NewUI("Graph", box.transform);
+        g.AddComponent<LayoutElement>().preferredHeight = 110;
+        var graph = g.AddComponent<StockGraph>();
+        graph.upColor = goodColor;
+        graph.downColor = badColor;
+        graph.raycastTarget = false;
+    }
+
+    private void UpdateStockPanel()
+    {
+        if (stockText == null) return;
+        if (StockMarket.Version != lastStockVersion)
+        {
+            bool first = lastStockVersion == -1;
+            lastStockVersion = StockMarket.Version;
+            float m = StockMarket.Multiplier, prev = StockMarket.Previous;
+            string trend = m > prev ? "<color=#6BE08A>roste</color>" : m < prev ? "<color=#FF5A4D>klesá</color>" : "<color=#9AA3AD>beze změny</color>";
+            stockText.text = $"AKCIE ×{m:0.0}  <size=75%>{trend}</size>";
+            if (!first && IsOpen)
+            {
+                string keep = entries.Count > 0 ? entries[selected].name : null;
+                RefreshAll(keep); // nové ceny
+                ShowMessage(m >= prev ? "Akcie rostou!" : "Akcie padají!", m >= prev ? goodColor : badColor);
+            }
+        }
+        int s = Mathf.CeilToInt(StockMarket.SecondsToNext);
+        stockTimerText.text = $"změna za {s / 60}:{s % 60:00}";
     }
 
     private Button CreateButton(Transform parent, string label, Color color, out Image img,
