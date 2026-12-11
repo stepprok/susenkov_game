@@ -46,16 +46,10 @@ public class InventoryManager : MonoBehaviour
 
         if (isUIOpen && items.Count > 0)
         {
-            if (Keyboard.current.downArrowKey.wasPressedThisFrame)
-            {
-                selectedIndex = (selectedIndex + 1) % items.Count;
-                UpdateUI();
-            }
-            else if (Keyboard.current.upArrowKey.wasPressedThisFrame)
-            {
-                selectedIndex = (selectedIndex - 1 + items.Count) % items.Count;
-                UpdateUI();
-            }
+            // šipky skáčou po druzích věcí (okýnka v batohu), ne po jednotlivých kusech
+            var kb = Keyboard.current;
+            if (kb.downArrowKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame) StepSelection(+1);
+            else if (kb.upArrowKey.wasPressedThisFrame || kb.leftArrowKey.wasPressedThisFrame) StepSelection(-1);
 
             if (Keyboard.current.enterKey.wasPressedThisFrame)
             {
@@ -66,6 +60,36 @@ public class InventoryManager : MonoBehaviour
                 }
             }
         }
+    }
+
+    public bool IsUIOpen => isUIOpen;
+    public int SelectedIndex => selectedIndex;
+    public string SelectedItem => selectedIndex >= 0 && selectedIndex < items.Count ? items[selectedIndex] : null;
+
+    /// <summary>Druhy věcí v pořadí, jak se poprvé objevily v batohu.</summary>
+    public List<string> DistinctItems()
+    {
+        var list = new List<string>();
+        foreach (var it in items) if (!list.Contains(it)) list.Add(it);
+        return list;
+    }
+
+    /// <summary>Vybere věc podle názvu (klik na okýnko v batohu).</summary>
+    public void SelectItem(string itemName)
+    {
+        int i = items.IndexOf(itemName);
+        if (i < 0) return;
+        selectedIndex = i;
+        UpdateUI();
+    }
+
+    private void StepSelection(int dir)
+    {
+        var kinds = DistinctItems();
+        if (kinds.Count == 0) return;
+        int k = Mathf.Max(0, kinds.IndexOf(SelectedItem));
+        k = (k + dir + kinds.Count) % kinds.Count;
+        SelectItem(kinds[k]);
     }
 
     public void ToggleInventory()
