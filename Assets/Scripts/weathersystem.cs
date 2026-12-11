@@ -435,16 +435,29 @@ public class WeatherSystem : MonoBehaviour
     private void SetCol(string n, Color c) { if (skyMat.HasProperty(n)) skyMat.SetColor(n, c); }
     private void SetFlt(string n, float v) { if (skyMat.HasProperty(n)) skyMat.SetFloat(n, v); }
 
+    /// <summary>True = obloha (skybox) je řízená tímhle skriptem, ClockSystem jí pak jas nenastavuje.</summary>
+    public bool ControlsSky => controlSky && skyMat != null;
+
     private void ApplySky()
     {
         if (!controlSky || skyMat == null) return;
 
-        Color tint = Color.Lerp(cur.skyTint, new Color(0.8f, 0.85f, 1f), flash * 0.6f);
+        // den/noc: jas z hodin (stejná křivka jako dřív v ClockSystem), bez hodin podle výšky slunce
+        float day = ClockSystem.Instance != null ? ClockSystem.Instance.SkyDayFactor : daylight;
+        float night = 1f - Mathf.Clamp01(day);
+
+        // západ / východ slunce: slunce u obzoru -> oranžová obloha (mraky ji tlumí)
+        float sunset = Mathf.Clamp01(1f - Mathf.Abs(sunHeight) * 4f) * (1f - cur.coverage * 0.6f);
+
+        Color tint = cur.skyTint;
+        tint = Color.Lerp(tint, new Color(0.75f, 0.42f, 0.28f), sunset * 0.6f);   // oranžový západ/východ
+        tint = Color.Lerp(tint, new Color(0.08f, 0.1f, 0.22f), night);             // noc: tmavě modrá
+        tint = Color.Lerp(tint, new Color(0.8f, 0.85f, 1f), flash * 0.6f);
         SetCol("_SkyTint", tint);
         SetCol("_Tint", tint);
-        SetCol("_GroundColor", cur.ground);
-        SetFlt("_Exposure", cur.exposure + flash * 1.5f);
-        SetFlt("_AtmosphereThickness", cur.atmosphere);
+        SetCol("_GroundColor", Color.Lerp(cur.ground, cur.ground * 0.05f, night));
+        SetFlt("_Exposure", Mathf.Max(0.04f, cur.exposure * day) + flash * 1.5f);
+        SetFlt("_AtmosphereThickness", cur.atmosphere + sunset * 0.8f);            // hustší atmosféra = červenější obzor
         SetFlt("_SunSize", 0.04f * (1f - Mathf.Clamp01(cur.coverage * 1.1f - 0.1f)));
 
         // refresh ambient light from the sky while it is changing
