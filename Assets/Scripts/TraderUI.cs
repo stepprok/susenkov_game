@@ -121,9 +121,25 @@ public class TraderUI : MonoBehaviour
     // Veřejné API
     // ------------------------------------------------------------------
 
+    /// <summary>True = NPC nechce obchodovat, okno ukazuje jen "Nemám zájem." a tlačítko Potvrdit.</summary>
+    private bool refusing, pendingRefusal;
+    private TextMeshProUGUI buyLabel, hintText;
+
+    /// <summary>Otevře okno NPC, které nechce obchodovat.</summary>
+    public void OpenRefusal(NPCTrader trader)
+    {
+        if (IsOpen || closing) return;
+        pendingRefusal = true;
+        Open(trader, null);
+    }
+
     public void Open(NPCTrader trader, List<TradeOffer> offers)
     {
         if (IsOpen || closing) return;
+        refusing = pendingRefusal; // obyčejné Open() je vždy normální obchod
+        pendingRefusal = false;
+        if (buyLabel != null) buyLabel.text = refusing ? "POTVRDIT" : "VYMĚNIT";
+        if (hintText != null) hintText.gameObject.SetActive(!refusing);
 
         StopAllCoroutines();
         IsOpen = true;
@@ -168,7 +184,7 @@ public class TraderUI : MonoBehaviour
         for (int i = 0; i < cards.Count; i++)
             StartCoroutine(CardIn(cards[i], 0.30f + 0.09f * i));
 
-        Say(greeting, 0.45f);
+        Say(refusing ? "Nemám zájem." : greeting, 0.45f);
     }
 
     public void Close()
@@ -434,7 +450,7 @@ public class TraderUI : MonoBehaviour
         }
 
         // tlačítko Vyměnit
-        bool canBuy = cards.Count > 0 && owned >= cards[selected].cost;
+        bool canBuy = refusing || (cards.Count > 0 && owned >= cards[selected].cost);
         buyImage.color = Color.Lerp(buyImage.color, canBuy ? accentColor : disabledBuy, k);
     }
 
@@ -455,6 +471,7 @@ public class TraderUI : MonoBehaviour
         esc = Input.GetKeyDown(KeyCode.Escape);
 #endif
         if (esc) { Close(); return; }
+        if (refusing) { if (enter) Close(); return; }
         if (cards.Count == 0) return;
 
         if (down) selected = (selected + 1) % cards.Count;
@@ -642,17 +659,17 @@ public class TraderUI : MonoBehaviour
         btn.onClick.AddListener(() =>
         {
             StartCoroutine(Punch(buyRt, 0.9f));
-            TryTrade();
+            if (refusing) Close(); else TryTrade();
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         });
 
-        var lbl = Text(buy.transform, "VYMĚNIT", 30, new Color32(0x1B, 0x1D, 0x2A, 255),
+        var lbl = buyLabel = Text(buy.transform, "VYMĚNIT", 30, new Color32(0x1B, 0x1D, 0x2A, 255),
             FontStyles.Bold, TextAlignmentOptions.Center);
         lbl.characterSpacing = 4;
         Stretch(lbl.rectTransform);
 
         string a = ColorUtility.ToHtmlStringRGB(accentColor);
-        var hint = Text(col.transform,
+        var hint = hintText = Text(col.transform,
             $"<color=#{a}>[Šipky / klik]</color> výběr     <color=#{a}>[Enter / 2× klik]</color> vyměnit     <color=#{a}>[Esc]</color> zavřít",
             23, mutedColor, FontStyles.Normal, TextAlignmentOptions.Center);
         hint.gameObject.AddComponent<LayoutElement>().preferredHeight = 32;
@@ -665,7 +682,7 @@ public class TraderUI : MonoBehaviour
 
         if (offers == null || offers.Count == 0)
         {
-            Text(offersContainer, "Dnes nemám nic k nabídnutí.", 30, mutedColor,
+            Text(offersContainer, refusing ? "Tenhle člověk s tebou nechce obchodovat." : "Dnes nemám nic k nabídnutí.", 30, mutedColor,
                 FontStyles.Italic, TextAlignmentOptions.MidlineLeft);
             return;
         }
