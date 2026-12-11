@@ -45,7 +45,7 @@ public class HelpScreenUI : MonoBehaviour
 
     private GameObject overlay;
     private Sprite rounded;
-    private Sprite iconCookie, iconSwap, iconCoin, iconUpgrade, iconMouse, iconArrow, iconBus;
+    private Sprite iconCookie, iconSwap, iconCoin, iconUpgrade, iconMouse, iconArrow, iconBus, iconHouse;
     private bool isOpen;
     private float previousTimeScale = 1f;
 
@@ -150,7 +150,7 @@ public class HelpScreenUI : MonoBehaviour
         var card = NewUI("Card", overlay.transform);
         var cardRt = card.GetComponent<RectTransform>();
         cardRt.anchorMin = cardRt.anchorMax = cardRt.pivot = new Vector2(0.5f, 0.5f);
-        cardRt.sizeDelta = new Vector2(1240, 900);
+        cardRt.sizeDelta = new Vector2(1400, 1040);
         var cardImg = card.AddComponent<Image>();
         cardImg.sprite = rounded;
         cardImg.type = Image.Type.Sliced;
@@ -212,44 +212,64 @@ public class HelpScreenUI : MonoBehaviour
     private void BuildControlsColumn(Transform parent)
     {
         var col = NewColumn(parent, "OVLÁDÁNÍ");
+        const float k = 52; const int f = 24;
 
         var r = ControlRow(col, "Chůze");
-        Keycap(r, "W", null, 64, 64, 30);
-        Keycap(r, "A", null, 64, 64, 30);
-        Keycap(r, "S", null, 64, 64, 30);
-        Keycap(r, "D", null, 64, 64, 30);
+        Keycap(r, "W", null, k, k, f);
+        Keycap(r, "A", null, k, k, f);
+        Keycap(r, "S", null, k, k, f);
+        Keycap(r, "D", null, k, k, f);
 
-        r = ControlRow(col, "Běh");
-        Keycap(r, "Shift", null, 138, 64, 26);
+        r = ControlRow(col, "Běh (stojí výdrž) / skok");
+        Keycap(r, "Shift", null, 96, k, 20);
+        Keycap(r, "Mezera", null, 110, k, 20);
 
-        r = ControlRow(col, "Kliknutím na věc s ní interaguješ");
-        Icon(r, iconMouse, 68);
+        r = ControlRow(col, "Přikrčení / skluz");
+        Keycap(r, "C", null, k, k, f);
+        Keycap(r, "Ctrl", null, 80, k, 20);
 
-        r = ControlRow(col, "Posun v batohu a obchodě");
-        Keycap(r, "", iconArrow, 64, 64, 30, false);
-        Keycap(r, "", iconArrow, 64, 64, 30, true);
+        r = ControlRow(col, "Interakce s věcmi");
+        Icon(r, iconMouse, 56);
 
-        r = ControlRow(col, "Otevřít batoh");
-        Keycap(r, "I", null, 64, 64, 30);
+        r = ControlRow(col, "Sníst sušenku / úder předmětem");
+        Keycap(r, "F", null, k, k, f);
+        Keycap(r, "PTM", null, 80, k, 20);
 
-        r = ControlRow(col, "Zastávka: výběr cíle cesty");
-        Keycap(r, "E", null, 64, 64, 30);
-        Keycap(r, "", iconArrow, 64, 64, 30, false);
-        Keycap(r, "", iconArrow, 64, 64, 30, true);
+        r = ControlRow(col, "Vysavač (sání: levé tlačítko)");
+        Keycap(r, "V", null, k, k, f);
+
+        r = ControlRow(col, "Svítilna");
+        Keycap(r, "T", null, k, k, f);
+
+        r = ControlRow(col, "Batoh / vylepšení");
+        Keycap(r, "I", null, k, k, f);
+        Keycap(r, "U", null, k, k, f);
+
+        r = ControlRow(col, "Vstoupit do domu s obrysem / odejít");
+        Keycap(r, "E", null, k, k, f);
+
+        r = ControlRow(col, "Zastávka, stánek: otevřít");
+        Keycap(r, "E", null, k, k, f);
+        Keycap(r, "", iconArrow, k, k, f, false);
+        Keycap(r, "", iconArrow, k, k, f, true);
+
+        r = ControlRow(col, "Rychlé uložení");
+        Keycap(r, "F5", null, 64, k, 20);
 
         r = ControlRow(col, "Pauza / zrušit menu");
-        Keycap(r, "Esc", null, 96, 64, 28);
+        Keycap(r, "Esc", null, 80, k, 20);
     }
 
     private void BuildGoalsColumn(Transform parent)
     {
         var col = NewColumn(parent, "CÍL HRY");
 
-        GoalRow(col, iconCookie, 1, "Posbírej sušenky");
+        GoalRow(col, iconCookie, 1, "Posbírej sušenky (rukou nebo vysavačem)");
         GoalRow(col, iconSwap, 2, "Směň sušenky s lidmi");
-        GoalRow(col, iconCoin, 3, "Prodej směněné věci");
+        GoalRow(col, iconCoin, 3, "Prodej směněné věci na stánku");
         GoalRow(col, iconUpgrade, 4, "Vylepši postavu");
         GoalRow(col, iconBus, 5, "Dosáhni lvl 8 a 15 a odemkni další části města");
+        GoalRow(col, iconHouse, 6, "Domy se <b>zlatým obrysem</b> jdou otevřít – vejdi dovnitř klávesou E");
     }
 
     // ------------------------------------------------------------------
@@ -266,8 +286,8 @@ public class HelpScreenUI : MonoBehaviour
         col.AddComponent<LayoutElement>().flexibleWidth = 1;
 
         var vlg = col.AddComponent<VerticalLayoutGroup>();
-        vlg.padding = new RectOffset(28, 28, 24, 24);
-        vlg.spacing = 20;
+        vlg.padding = new RectOffset(26, 26, 20, 20);
+        vlg.spacing = 8;
         vlg.childAlignment = TextAnchor.UpperLeft;
         vlg.childControlWidth = true;
         vlg.childControlHeight = true;
@@ -288,7 +308,7 @@ public class HelpScreenUI : MonoBehaviour
     private Transform ControlRow(Transform column, string description)
     {
         var row = NewUI("ControlRow", column);
-        row.AddComponent<LayoutElement>().minHeight = 66;
+        row.AddComponent<LayoutElement>().minHeight = 52;
         var hlg = row.AddComponent<HorizontalLayoutGroup>();
         hlg.spacing = 24;
         hlg.childAlignment = TextAnchor.MiddleLeft;
@@ -299,8 +319,8 @@ public class HelpScreenUI : MonoBehaviour
 
         var keys = NewUI("Keys", row.transform);
         var kle = keys.AddComponent<LayoutElement>();
-        kle.minWidth = 290;
-        kle.preferredWidth = 290;
+        kle.minWidth = 230;
+        kle.preferredWidth = 230;
         var khl = keys.AddComponent<HorizontalLayoutGroup>();
         khl.spacing = 8;
         khl.childAlignment = TextAnchor.MiddleLeft;
@@ -309,7 +329,7 @@ public class HelpScreenUI : MonoBehaviour
         khl.childForceExpandWidth = false;
         khl.childForceExpandHeight = false;
 
-        var t = Text(row.transform, description, 28, textColor, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
+        var t = Text(row.transform, description, 24, textColor, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
         t.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
 
         return keys.transform;
@@ -318,7 +338,7 @@ public class HelpScreenUI : MonoBehaviour
     private void GoalRow(Transform column, Sprite icon, int number, string text)
     {
         var row = NewUI("GoalRow", column);
-        row.AddComponent<LayoutElement>().minHeight = 110;
+        row.AddComponent<LayoutElement>().minHeight = 96;
         var hlg = row.AddComponent<HorizontalLayoutGroup>();
         hlg.spacing = 24;
         hlg.childAlignment = TextAnchor.MiddleLeft;
@@ -327,10 +347,10 @@ public class HelpScreenUI : MonoBehaviour
         hlg.childForceExpandWidth = false;
         hlg.childForceExpandHeight = false;
 
-        Icon(row.transform, icon, 92);
+        Icon(row.transform, icon, 80);
 
         string accent = ColorUtility.ToHtmlStringRGB(accentColor);
-        var t = Text(row.transform, $"<color=#{accent}><b>{number}.</b></color>  {text}", 32,
+        var t = Text(row.transform, $"<color=#{accent}><b>{number}.</b></color>  {text}", 28,
             textColor, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
         t.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
     }
@@ -435,6 +455,7 @@ public class HelpScreenUI : MonoBehaviour
         iconMouse = mouseImage != null ? mouseImage : MakeIcon(128, MouseShader);
         iconBus = busImage != null ? busImage : MakeIcon(128, BusShader);
         iconArrow = MakeIcon(128, ArrowShader);
+        iconHouse = MakeIcon(128, HouseShader);
     }
 
     private static readonly Vector2[] Chips =
@@ -505,6 +526,17 @@ public class HelpScreenUI : MonoBehaviour
         var white = new Color(0.92f, 0.94f, 0.98f, 1f);
         if (InTri(x, y, 0f, 0.85f, -0.62f, 0.05f, 0.62f, 0.05f)) return white;
         if (InBox(x, y, 0f, -0.35f, 0.22f, 0.45f)) return white;
+        return Clear;
+    }
+
+    private static Color HouseShader(float x, float y)
+    {
+        var gold = new Color(0.95f, 0.72f, 0.29f, 1f);
+        if (InBox(x, y, 0f, -0.62f, 0.14f, 0.22f)) return new Color(0.35f, 0.20f, 0.10f, 1f);   // dveře
+        if (InBox(x, y, 0.33f, -0.22f, 0.11f, 0.11f)) return new Color(0.45f, 0.75f, 0.95f, 1f); // okno
+        if (InTri(x, y, 0f, 0.88f, -0.85f, 0.10f, 0.85f, 0.10f)) return new Color(0.80f, 0.32f, 0.25f, 1f); // střecha
+        if (InBox(x, y, 0f, -0.37f, 0.62f, 0.47f)) return new Color(0.93f, 0.86f, 0.72f, 1f);
+        if (InBox(x, y, 0f, -0.37f, 0.70f, 0.55f)) return gold; // obrys
         return Clear;
     }
 
