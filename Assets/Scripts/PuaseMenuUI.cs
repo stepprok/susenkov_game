@@ -36,8 +36,6 @@ public class PauseMenuUI : MonoBehaviour
     private float prevTimeScale = 1f;
     private CursorLockMode prevLock;
     private bool prevVisible;
-    private bool inSettings;
-    private int settingsRow = -1;
 
     private void Awake()
     {
@@ -46,6 +44,42 @@ public class PauseMenuUI : MonoBehaviour
         Build();
         overlay.SetActive(false);
         IsPaused = false;
+    }
+
+    private Vector3 playerStartPos;
+    private Quaternion playerStartRot;
+    private bool hasPlayerStart;
+
+    private void Start()
+    {
+        var player = GameObject.FindGameObjectWithTag("Player");
+        if (player != null)
+        {
+            playerStartPos = player.transform.position;
+            playerStartRot = player.transform.rotation;
+            hasPlayerStart = true;
+        }
+    }
+
+    /// <summary>Tlačítko vpravo nahoře: vrátí hráče na spawn a zavře pauzu.</summary>
+    private void RespawnPlayer()
+    {
+        var player = GameObject.FindGameObjectWithTag("Player");
+        if (player == null) return;
+
+        // stejný spawn jako při utonutí v řece (pokud je ve scéně RiverDeath)
+        var river = FindFirstObjectByType<RiverDeath>();
+        if (river != null) river.Respawn(player.transform);
+        else if (hasPlayerStart)
+        {
+            var cc = player.GetComponent<CharacterController>();
+            if (cc != null) cc.enabled = false;
+            player.transform.SetPositionAndRotation(playerStartPos, playerStartRot);
+            var rb = player.GetComponent<Rigidbody>();
+            if (rb != null && !rb.isKinematic) { rb.position = playerStartPos; rb.linearVelocity = Vector3.zero; }
+            if (cc != null) cc.enabled = true;
+        }
+        Close();
     }
 
     private void OnDestroy()
@@ -94,16 +128,6 @@ public class PauseMenuUI : MonoBehaviour
             return;
         }
 
-        // nastavení otevřené z pauzy: pauza čeká, až se nastavení zavře
-        if (inSettings)
-        {
-            if (SettingsManager.IsOpen) return;   // Esc a šipky patří nastavení
-            inSettings = false;
-            overlay.SetActive(true);
-            Select(settingsRow >= 0 ? settingsRow : 0);
-            return;                               // Esc, který zavřel nastavení, nezavře i pauzu
-        }
-
         if (esc) { Close(); return; }
         if (down) Select((selected + 1) % actions.Count);
         if (up) Select((selected - 1 + actions.Count) % actions.Count);
@@ -126,24 +150,11 @@ public class PauseMenuUI : MonoBehaviour
     private void Close()
     {
         IsPaused = false;
-        inSettings = false;
         Time.timeScale = prevTimeScale <= 0f ? 1f : prevTimeScale;
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
         overlay.SetActive(false);
         menuWasOpenLastFrame = true; // ať Esc hned neotevře pauzu znovu
-    }
-
-    private void OpenSettings()
-    {
-        var sm = SettingsManager.Instance;
-        if (sm == null) sm = FindFirstObjectByType<SettingsManager>();
-        if (sm == null) sm = new GameObject("SettingsManager").AddComponent<SettingsManager>();
-        if (sm == null) return;
-
-        inSettings = true;
-        overlay.SetActive(false);   // pauza se schová, nastavení je přes celou obrazovku
-        sm.Open();
     }
 
     private void SaveGame()
@@ -219,10 +230,12 @@ public class PauseMenuUI : MonoBehaviour
         Stretch(overlay.GetComponent<RectTransform>());
         overlay.AddComponent<Image>().color = dimColor;
 
+        BuildRespawnButton(overlay.transform);
+
         var card = NewUI("Card", overlay.transform);
         var crt = card.GetComponent<RectTransform>();
         crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(0.5f, 0.5f);
-        crt.sizeDelta = new Vector2(640, 760);
+        crt.sizeDelta = new Vector2(640, 650);
         var cimg = card.AddComponent<Image>();
         cimg.sprite = rounded; cimg.type = Image.Type.Sliced; cimg.color = cardColor;
 
@@ -244,10 +257,8 @@ public class PauseMenuUI : MonoBehaviour
 
         AddRow(card.transform, "Pokračovat", Close);
 AddRow(card.transform, "Uložit hru", SaveGame);
-        settingsRow = actions.Count;
-        AddRow(card.transform, "Nastavení", OpenSettings);
-        AddRow(card.transform, "Hlavní menu", GoToMainMenu);
-        AddRow(card.transform, "Ukončit hru", QuitGame);
+AddRow(card.transform, "Hlavní menu", GoToMainMenu);
+AddRow(card.transform, "Ukončit hru", QuitGame);
 
         var hint = Text(card.transform,
             $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[W/S]</color> výběr   " +
@@ -255,6 +266,30 @@ AddRow(card.transform, "Uložit hru", SaveGame);
             $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[Esc]</color> zpět",
             22, mutedColor, FontStyles.Normal, TextAlignmentOptions.Center);
         hint.gameObject.AddComponent<LayoutElement>().preferredHeight = 34;
+    }
+
+    private void BuildRespawnButton(Transform parent)
+    {
+        var go = NewUI("RespawnButton", parent);
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 1f); // pravý horní roh
+        rt.sizeDelta = new Vector2(240, 70);
+        rt.anchoredPosition = new Vector2(-30f, -30f);
+        var img = go.AddComponent<Image>();
+        img.sprite = rounded; img.type = Image.Type.Sliced; img.color = accentColor;
+
+        var btn = go.AddComponent<Button>();
+        btn.targetGraphic = img;
+        var nav = btn.navigation; nav.mode = Navigation.Mode.None; btn.navigation = nav;
+        var cb = btn.colors;
+        cb.highlightedColor = new Color(0.88f, 0.88f, 0.88f, 1f);
+        cb.pressedColor = new Color(0.72f, 0.72f, 0.72f, 1f);
+        btn.colors = cb;
+        btn.onClick.AddListener(RespawnPlayer);
+
+        var t = Text(go.transform, "RESPAWN", 30, darkText, FontStyles.Bold, TextAlignmentOptions.Center);
+        t.characterSpacing = 4;
+        Stretch(t.rectTransform);
     }
 
     private void AddRow(Transform parent, string label, System.Action action)
