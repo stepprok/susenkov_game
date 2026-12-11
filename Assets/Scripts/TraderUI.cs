@@ -13,13 +13,13 @@ using UnityEngine.InputSystem.UI;
 [System.Serializable]
 public struct TradeOffer
 {
-    public string rewardName;    // Název odmìny (napø. "Katana", "Golf Club")
-    public int requiredCookies;  // Poadovanı poèet sušenek
+    public string rewardName;    // NÃ¡zev odmÄ›ny (napÅ™. "Katana", "Golf Club")
+    public int requiredCookies;  // PoÅ¾adovanÃ½ poÄet suÅ¡enek
 }
 
 /// <summary>
-/// Zpìtná kompatibilita: starı kód volající ShopManager.Instance.OpenShop(...) / CloseShop()
-/// funguje dál, jen se všechno pøesmìruje do TraderUI. ádnı objekt ve scénì není potøeba.
+/// ZpÄ›tnÃ¡ kompatibilita: starÃ½ kÃ³d volajÃ­cÃ­ ShopManager.Instance.OpenShop(...) / CloseShop()
+/// funguje dÃ¡l, jen se vÅ¡echno pÅ™esmÄ›ruje do TraderUI. Å½Ã¡dnÃ½ objekt ve scÃ©nÄ› nenÃ­ potÅ™eba.
 /// </summary>
 public class ShopManager
 {
@@ -31,19 +31,19 @@ public class ShopManager
 }
 
 /// <summary>
-/// Animované UI obchodníka (slouèenı TraderUI + ShopManager). Staví se samo (ádné ruèní skládání v Unity).
-/// Otevírá ho NPCTrader voláním TraderUI.Instance.Open(...) nebo ShopManager.Instance.OpenShop(...).
-/// Vımìnu øeší pøes InventoryManager (odebere sušenky, pøidá odmìnu).
+/// AnimovanÃ© UI obchodnÃ­ka (slouÄenÃ½ TraderUI + ShopManager). StavÃ­ se samo (Å¾Ã¡dnÃ© ruÄnÃ­ sklÃ¡dÃ¡nÃ­ v Unity).
+/// OtevÃ­rÃ¡ ho NPCTrader volÃ¡nÃ­m TraderUI.Instance.Open(...) nebo ShopManager.Instance.OpenShop(...).
+/// VÃ½mÄ›nu Å™eÅ¡Ã­ pÅ™es InventoryManager (odebere suÅ¡enky, pÅ™idÃ¡ odmÄ›nu).
 /// </summary>
 [DefaultExecutionOrder(-50)]
 public class TraderUI : MonoBehaviour
 {
     public static TraderUI Instance;
-    /// <summary>True, kdy je obchod otevøenı (hodí se k zablokování pohybu hráèe).</summary>
+    /// <summary>True, kdyÅ¾ je obchod otevÅ™enÃ½ (hodÃ­ se k zablokovÃ¡nÃ­ pohybu hrÃ¡Äe).</summary>
     public static bool IsOpen { get; private set; }
 
-    [Header("Vımìna")]
-    [SerializeField] private string greeting = "Dobrı den, co mi dáte?";
+    [Header("VÃ½mÄ›na")]
+    [SerializeField] private string greeting = "DobrÃ½ den, co mi dÃ¡te?";
     [SerializeField] private float typeSpeed = 45f;
 
     [Header("Barvy")]
@@ -83,15 +83,15 @@ public class TraderUI : MonoBehaviour
     private static readonly Color Clear = new Color(0, 0, 0, 0);
 
     // ------------------------------------------------------------------
-    // ivotní cyklus
+    // Å½ivotnÃ­ cyklus
     // ------------------------------------------------------------------
 
-    /// <summary>Vrátí existující TraderUI, nebo ho vytvoøí (aby fungovalo i bez objektu ve scénì).</summary>
+    /// <summary>VrÃ¡tÃ­ existujÃ­cÃ­ TraderUI, nebo ho vytvoÅ™Ã­ (aby fungovalo i bez objektu ve scÃ©nÄ›).</summary>
     public static TraderUI Ensure()
     {
         if (Instance != null) return Instance;
         var go = new GameObject("TraderUI");
-        return go.AddComponent<TraderUI>(); // Awake nastaví Instance
+        return go.AddComponent<TraderUI>(); // Awake nastavÃ­ Instance
     }
 
     private void Awake()
@@ -118,7 +118,7 @@ public class TraderUI : MonoBehaviour
     }
 
     // ------------------------------------------------------------------
-    // Veøejné API
+    // VeÅ™ejnÃ© API
     // ------------------------------------------------------------------
 
     public void Open(NPCTrader trader, List<TradeOffer> offers)
@@ -147,14 +147,14 @@ public class TraderUI : MonoBehaviour
         messageText.color = new Color(1, 1, 1, 0);
         speechText.text = "";
 
-        // poèáteèní (skrytı) stav
+        // poÄÃ¡teÄnÃ­ (skrytÃ½) stav
         overlay.SetActive(true);
         overlayGroup.alpha = 0f;
         cardGroup.alpha = 0f;
         cardRt.localScale = Vector3.one * 0.86f;
         avatarRt.localScale = Vector3.zero;
 
-        // --- vstupní animace ---
+        // --- vstupnÃ­ animace ---
         StartCoroutine(Tween(0.3f, 0f, t => overlayGroup.alpha = EaseOutCubic(t)));
         StartCoroutine(Tween(0.55f, 0f, t =>
         {
@@ -178,12 +178,12 @@ public class TraderUI : MonoBehaviour
         StartCoroutine(CloseSequence());
     }
 
-    // --- názvy ze starého ShopManageru (stejné chování) ---
+    // --- nÃ¡zvy ze starÃ©ho ShopManageru (stejnÃ© chovÃ¡nÃ­) ---
 
     public void OpenShop(NPCTrader trader, List<TradeOffer> offers) => Open(trader, offers);
     public void CloseShop() => Close();
 
-    /// <summary>Vybere nabídku podle indexu a zkusí vımìnu (jako pùvodní ShopManager.ConfirmTrade).</summary>
+    /// <summary>Vybere nabÃ­dku podle indexu a zkusÃ­ vÃ½mÄ›nu (jako pÅ¯vodnÃ­ ShopManager.ConfirmTrade).</summary>
     public void ConfirmTrade(int index)
     {
         if (index < 0 || index >= cards.Count) return;
@@ -192,7 +192,7 @@ public class TraderUI : MonoBehaviour
     }
 
     // ------------------------------------------------------------------
-    // Animaèní sekvence
+    // AnimaÄnÃ­ sekvence
     // ------------------------------------------------------------------
 
     private IEnumerator CardIn(TraderOfferCard c, float delay)
@@ -233,13 +233,13 @@ public class TraderUI : MonoBehaviour
     private IEnumerator SuccessSequence(TraderOfferCard picked, string prettyName, NPCTrader trader)
     {
         busy = true;
-        ShowMessage($"Získal jsi: {prettyName}", goodColor);
-        Say("Bájeènì, dìkuji!", 0f);
+        ShowMessage($"ZÃ­skal jsi: {prettyName}", goodColor);
+        Say("BÃ¡jeÄnÄ›, dÄ›kuji!", 0f);
 
-        // vybraná karta "vyskoèí"
+        // vybranÃ¡ karta "vyskoÄÃ­"
         yield return StartCoroutine(Tween(0.14f, 0f, t => picked.pop = Mathf.Lerp(1f, 1.1f, EaseOutCubic(t))));
 
-        // ostatní zešednou a odsunou se
+        // ostatnÃ­ zeÅ¡ednou a odsunou se
         foreach (var other in cards)
         {
             if (other == picked) continue;
@@ -251,7 +251,7 @@ public class TraderUI : MonoBehaviour
             }));
         }
 
-        // vybraná se zvìtší a rozplyne
+        // vybranÃ¡ se zvÄ›tÅ¡Ã­ a rozplyne
         yield return StartCoroutine(Tween(0.4f, 0f, t =>
         {
             picked.pop = Mathf.LerpUnclamped(1.1f, 1.35f, EaseOutCubic(t));
@@ -315,7 +315,7 @@ public class TraderUI : MonoBehaviour
     }
 
     // ------------------------------------------------------------------
-    // Logika vımìny
+    // Logika vÃ½mÄ›ny
     // ------------------------------------------------------------------
 
     private void TryTrade()
@@ -330,28 +330,28 @@ public class TraderUI : MonoBehaviour
         if (owned < card.cost)
         {
             StartCoroutine(Shake(card));
-            ShowMessage("Nemáš dost sušenek", badColor);
-            Say("To mi nestaèí...", 0f);
-            Debug.Log($"Nemáš dostatek sušenek! Potøebuješ {card.cost}, ale máš jen {owned}.");
+            ShowMessage("NemÃ¡Å¡ dost suÅ¡enek", badColor);
+            Say("To mi nestaÄÃ­...", 0f);
+            Debug.Log($"NemÃ¡Å¡ dostatek suÅ¡enek! PotÅ™ebujeÅ¡ {card.cost}, ale mÃ¡Å¡ jen {owned}.");
             return;
         }
 
         if (!inv.RemoveCookies(card.cost))
         {
             StartCoroutine(Shake(card));
-            ShowMessage("Vımìna se nezdaøila", badColor);
+            ShowMessage("VÃ½mÄ›na se nezdaÅ™ila", badColor);
             return;
         }
 
         if (!inv.AddItem(card.rewardName))
         {
-            for (int i = 0; i < card.cost; i++) inv.AddItem(inv.cookieNames.Count > 0 ? inv.cookieNames[0] : "Cookies"); // vrátit sušenky
+            for (int i = 0; i < card.cost; i++) inv.AddItem(inv.cookieNames.Count > 0 ? inv.cookieNames[0] : "Cookies"); // vrÃ¡tit suÅ¡enky
             StartCoroutine(Shake(card));
-            ShowMessage("Tvùj batoh je plnı", badColor);
+            ShowMessage("TvÅ¯j batoh je plnÃ½", badColor);
             return;
         }
 
-        Debug.Log($"Obchod úspìšnı! Koupil jsi {card.rewardName} za {card.cost} sušenek.");
+        Debug.Log($"Obchod ÃºspÄ›Å¡nÃ½! Koupil jsi {card.rewardName} za {card.cost} suÅ¡enek.");
         StartCoroutine(SuccessSequence(card, Pretty(card.rewardName), npc));
     }
 
@@ -376,7 +376,7 @@ public class TraderUI : MonoBehaviour
     }
 
     // ------------------------------------------------------------------
-    // Kadı snímek
+    // KaÅ¾dÃ½ snÃ­mek
     // ------------------------------------------------------------------
 
     private void Update()
@@ -411,7 +411,7 @@ public class TraderUI : MonoBehaviour
             c.costText.color = affordable ? goodColor : badColor;
         }
 
-        // poèítadlo sušenek (plynule se dopoèítá)
+        // poÄÃ­tadlo suÅ¡enek (plynule se dopoÄÃ­tÃ¡)
         shownCookies = Mathf.Lerp(shownCookies, owned, 1f - Mathf.Exp(-5f * dt));
         int shownInt = Mathf.RoundToInt(shownCookies);
         if (shownInt != lastShownCookies)
@@ -420,12 +420,12 @@ public class TraderUI : MonoBehaviour
             walletText.text = shownInt.ToString();
         }
 
-        // avatar: jemné vznášení a pulzující záøe
+        // avatar: jemnÃ© vznÃ¡Å¡enÃ­ a pulzujÃ­cÃ­ zÃ¡Å™e
         avatarRt.anchoredPosition = new Vector2(0f, Mathf.Sin(Time.unscaledTime * 1.6f) * 4f);
         var gc = accentColor; gc.a = 0.45f + 0.35f * Mathf.Sin(Time.unscaledTime * 2f);
         glowRing.color = gc;
 
-        // hláška
+        // hlÃ¡Å¡ka
         if (messageTimer > 0f)
         {
             messageTimer -= dt;
@@ -433,7 +433,7 @@ public class TraderUI : MonoBehaviour
             messageText.color = mc;
         }
 
-        // tlaèítko Vymìnit
+        // tlaÄÃ­tko VymÄ›nit
         bool canBuy = cards.Count > 0 && owned >= cards[selected].cost;
         buyImage.color = Color.Lerp(buyImage.color, canBuy ? accentColor : disabledBuy, k);
     }
@@ -485,7 +485,7 @@ public class TraderUI : MonoBehaviour
         scaler.matchWidthOrHeight = 0.5f;
         canvasGo.AddComponent<GraphicRaycaster>();
 
-        // zatemnìní (klik mimo okno = zavøít)
+        // zatemnÄ›nÃ­ (klik mimo okno = zavÅ™Ã­t)
         overlay = NewUI("TraderOverlay", canvasGo.transform);
         Stretch(overlay.GetComponent<RectTransform>());
         var dim = overlay.AddComponent<Image>();
@@ -497,7 +497,7 @@ public class TraderUI : MonoBehaviour
         var dn = dimBtn.navigation; dn.mode = Navigation.Mode.None; dimBtn.navigation = dn;
         dimBtn.onClick.AddListener(Close);
 
-        // hlavní karta
+        // hlavnÃ­ karta
         var card = NewUI("Card", overlay.transform);
         cardRt = card.GetComponent<RectTransform>();
         cardRt.anchorMin = cardRt.anchorMax = cardRt.pivot = new Vector2(0.5f, 0.5f);
@@ -526,7 +526,7 @@ public class TraderUI : MonoBehaviour
         le.flexibleWidth = 0;
         VLG(col, 16, new RectOffset(24, 24, 28, 24), TextAnchor.UpperCenter, true);
 
-        // avatar se záøícím kroukem
+        // avatar se zÃ¡Å™Ã­cÃ­m krouÅ¾kem
         var box = NewUI("AvatarBox", col.transform);
         var ble = box.AddComponent<LayoutElement>();
         ble.preferredHeight = ble.minHeight = 230;
@@ -548,7 +548,7 @@ public class TraderUI : MonoBehaviour
         avImg.sprite = avatarSprite;
         avImg.raycastTarget = false;
 
-        var title = Text(col.transform, "OBCHODNÍK", 32, accentColor, FontStyles.Bold, TextAlignmentOptions.Center);
+        var title = Text(col.transform, "OBCHODNÃK", 32, accentColor, FontStyles.Bold, TextAlignmentOptions.Center);
         title.characterSpacing = 8;
 
         // bublina s textem
@@ -562,7 +562,7 @@ public class TraderUI : MonoBehaviour
         var spacer = NewUI("Spacer", col.transform);
         spacer.AddComponent<LayoutElement>().flexibleHeight = 1;
 
-        // penìenka se sušenkami
+        // penÄ›Å¾enka se suÅ¡enkami
         var wallet = NewUI("Wallet", col.transform);
         SetRounded(wallet.AddComponent<Image>(), new Color32(0x2A, 0x2D, 0x44, 255));
         wallet.AddComponent<LayoutElement>().minHeight = 72;
@@ -576,9 +576,14 @@ public class TraderUI : MonoBehaviour
         wh.childForceExpandHeight = false;
 
         Icon(wallet.transform, cookieSprite, 46);
-        var wl = Text(wallet.transform, "Tvoje sušenky", 26, mutedColor, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
-        wl.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+        var wl = Text(wallet.transform, "Tvoje suÅ¡enky", 26, mutedColor, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
+        wl.textWrappingMode = TextWrappingModes.NoWrap;
+        var wle = wl.gameObject.AddComponent<LayoutElement>();
+        wle.flexibleWidth = 1;
+        wle.minWidth = 0;
         walletText = Text(wallet.transform, "0", 40, textColor, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+        walletText.textWrappingMode = TextWrappingModes.NoWrap; // cislo vzdy na jednom radku
+        walletText.gameObject.AddComponent<LayoutElement>().minWidth = 70;
     }
 
     private void BuildOffersColumn(Transform parent)
@@ -587,10 +592,10 @@ public class TraderUI : MonoBehaviour
         col.AddComponent<LayoutElement>().flexibleWidth = 1;
         VLG(col, 16, new RectOffset(0, 0, 0, 0), TextAnchor.UpperLeft, true);
 
-        var title = Text(col.transform, "NABÍDKA", 44, accentColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
+        var title = Text(col.transform, "NABÃDKA", 44, accentColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
         title.characterSpacing = 8;
 
-        Text(col.transform, "Vyber, co chceš získat vımìnou za sušenky", 26, mutedColor,
+        Text(col.transform, "Vyber, co chceÅ¡ zÃ­skat vÃ½mÄ›nou za suÅ¡enky", 26, mutedColor,
             FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
 
         var line = NewUI("Line", col.transform);
@@ -603,7 +608,7 @@ public class TraderUI : MonoBehaviour
         list.AddComponent<LayoutElement>().flexibleHeight = 1;
         VLG(list, 12, new RectOffset(0, 0, 4, 0), TextAnchor.UpperLeft, true);
 
-        // spodní øádek: hláška + tlaèítko
+        // spodnÃ­ Å™Ã¡dek: hlÃ¡Å¡ka + tlaÄÃ­tko
         var bottom = NewUI("BuyRow", col.transform);
         bottom.AddComponent<LayoutElement>().minHeight = 70;
         var bh = bottom.AddComponent<HorizontalLayoutGroup>();
@@ -641,14 +646,14 @@ public class TraderUI : MonoBehaviour
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         });
 
-        var lbl = Text(buy.transform, "VYMÌNIT", 30, new Color32(0x1B, 0x1D, 0x2A, 255),
+        var lbl = Text(buy.transform, "VYMÄšNIT", 30, new Color32(0x1B, 0x1D, 0x2A, 255),
             FontStyles.Bold, TextAlignmentOptions.Center);
         lbl.characterSpacing = 4;
         Stretch(lbl.rectTransform);
 
         string a = ColorUtility.ToHtmlStringRGB(accentColor);
         var hint = Text(col.transform,
-            $"<color=#{a}>[Šipky]</color> vıbìr     <color=#{a}>[Enter]</color> vymìnit     <color=#{a}>[Esc]</color> zavøít",
+            $"<color=#{a}>[Å ipky / klik]</color> vÃ½bÄ›r     <color=#{a}>[Enter / 2Ã— klik]</color> vymÄ›nit     <color=#{a}>[Esc]</color> zavÅ™Ã­t",
             23, mutedColor, FontStyles.Normal, TextAlignmentOptions.Center);
         hint.gameObject.AddComponent<LayoutElement>().preferredHeight = 32;
     }
@@ -660,7 +665,7 @@ public class TraderUI : MonoBehaviour
 
         if (offers == null || offers.Count == 0)
         {
-            Text(offersContainer, "Dnes nemám nic k nabídnutí.", 30, mutedColor,
+            Text(offersContainer, "Dnes nemÃ¡m nic k nabÃ­dnutÃ­.", 30, mutedColor,
                 FontStyles.Italic, TextAlignmentOptions.MidlineLeft);
             return;
         }
@@ -684,7 +689,7 @@ public class TraderUI : MonoBehaviour
         Stretch(vrt);
         var group = visual.AddComponent<CanvasGroup>();
 
-        // zlatı rámeèek (viditelnı jen u vybrané karty)
+        // zlatÃ½ rÃ¡meÄek (viditelnÃ½ jen u vybranÃ© karty)
         var border = NewUI("Border", visual.transform);
         Stretch(border.GetComponent<RectTransform>());
         var borderImg = border.AddComponent<Image>();
@@ -708,7 +713,7 @@ public class TraderUI : MonoBehaviour
         hl.childForceExpandWidth = false;
         hl.childForceExpandHeight = false;
 
-        // odznak s písmenem
+        // odznak s pÃ­smenem
         var badge = NewUI("Badge", face.transform);
         var bimg = badge.AddComponent<Image>();
         bimg.sprite = circleSprite;
@@ -721,14 +726,14 @@ public class TraderUI : MonoBehaviour
             FontStyles.Bold, TextAlignmentOptions.Center);
         Stretch(letter.rectTransform);
 
-        // názvy
+        // nÃ¡zvy
         var texts = NewUI("Texts", face.transform);
         texts.AddComponent<LayoutElement>().flexibleWidth = 1;
         VLG(texts, 4, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleLeft, true);
         Text(texts.transform, pretty, 31, textColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
         Text(texts.transform, rarityLabel, 22, rarityColor, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
 
-        // cena + ukazatel, kolik sušenek mám
+        // cena + ukazatel, kolik suÅ¡enek mÃ¡m
         var right = NewUI("Cost", face.transform);
         var rl = right.AddComponent<LayoutElement>();
         rl.preferredWidth = rl.minWidth = 170;
@@ -743,7 +748,8 @@ public class TraderUI : MonoBehaviour
         crh.childForceExpandWidth = false;
         crh.childForceExpandHeight = false;
         Icon(costRow.transform, cookieSprite, 36);
-        var costText = Text(costRow.transform, "×" + cost, 36, textColor, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+        var costText = Text(costRow.transform, "Ã—" + cost, 36, textColor, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+        costText.textWrappingMode = TextWrappingModes.NoWrap; // "Ã—20" nesmi skocit na dva radky
 
         var track = NewUI("BarTrack", right.transform);
         var timg = track.AddComponent<Image>();
@@ -765,7 +771,7 @@ public class TraderUI : MonoBehaviour
         fimg.color = goodColor;
         fimg.raycastTarget = false;
 
-        // komponenta pro myš a stav animací
+        // komponenta pro myÅ¡ a stav animacÃ­
         var view = root.AddComponent<TraderOfferCard>();
         view.index = index;
         view.rewardName = rewardName;
@@ -775,8 +781,14 @@ public class TraderUI : MonoBehaviour
         view.border = borderImg;
         view.barFill = fimg;
         view.costText = costText;
-        view.onHover = i => { if (!busy && !closing) selected = i; };
-        view.onClick = i => { if (!busy && !closing) selected = i; };
+        // najeti mysi nic nevybira; 1. klik = vybrat, 2. klik na vybranou = vymenit
+        view.onHover = null;
+        view.onClick = i =>
+        {
+            if (busy || closing) return;
+            if (selected == i) TryTrade();
+            else selected = i;
+        };
 
         return view;
     }
@@ -795,7 +807,7 @@ public class TraderUI : MonoBehaviour
     }
 
     // ------------------------------------------------------------------
-    // Pomocné funkce
+    // PomocnÃ© funkce
     // ------------------------------------------------------------------
 
     /// <summary>"RoughKnife" -> "Rough Knife"</summary>
@@ -812,13 +824,13 @@ public class TraderUI : MonoBehaviour
         return sb.ToString();
     }
 
-    /// <summary>Vzácnost podle ceny ve sušenkách.</summary>
+    /// <summary>VzÃ¡cnost podle ceny ve suÅ¡enkÃ¡ch.</summary>
     private static void GetRarity(int cost, out string label, out Color color)
     {
-        if (cost <= 6) { label = "Bìné"; color = new Color32(0x9A, 0xA0, 0xB8, 255); }
-        else if (cost <= 20) { label = "Neobvyklé"; color = new Color32(0x5B, 0xE3, 0x7D, 255); }
-        else if (cost <= 45) { label = "Vzácné"; color = new Color32(0xB0, 0x7C, 0xFF, 255); }
-        else { label = "Legendární"; color = new Color32(0xF2, 0xB8, 0x4B, 255); }
+        if (cost <= 6) { label = "BÄ›Å¾nÃ©"; color = new Color32(0x9A, 0xA0, 0xB8, 255); }
+        else if (cost <= 20) { label = "NeobvyklÃ©"; color = new Color32(0x5B, 0xE3, 0x7D, 255); }
+        else if (cost <= 45) { label = "VzÃ¡cnÃ©"; color = new Color32(0xB0, 0x7C, 0xFF, 255); }
+        else { label = "LegendÃ¡rnÃ­"; color = new Color32(0xF2, 0xB8, 0x4B, 255); }
     }
 
     private void SetRounded(Image img, Color color)
@@ -883,7 +895,7 @@ public class TraderUI : MonoBehaviour
     }
 
     // ------------------------------------------------------------------
-    // Kreslené sprity (ádné externí obrázky)
+    // KreslenÃ© sprity (Å¾Ã¡dnÃ© externÃ­ obrÃ¡zky)
     // ------------------------------------------------------------------
 
     private static bool InCircle(float x, float y, float cx, float cy, float r)
@@ -913,7 +925,7 @@ public class TraderUI : MonoBehaviour
 
         // hlava
         if (InCircle(x, y, 0f, 0.22f, 0.33f)) return figure;
-        // ramena (elipsa oøíznutá kruhem avataru)
+        // ramena (elipsa oÅ™Ã­znutÃ¡ kruhem avataru)
         float ex = x / 0.70f, ey = (y + 0.80f) / 0.66f;
         if (ex * ex + ey * ey <= 1f) return figure;
         return bg;
@@ -1021,7 +1033,7 @@ public class TraderUI : MonoBehaviour
     }
 }
 
-/// <summary>Jedna karta nabídky: drí stav animací a reaguje na myš.</summary>
+/// <summary>Jedna karta nabÃ­dky: drÅ¾Ã­ stav animacÃ­ a reaguje na myÅ¡.</summary>
 public class TraderOfferCard : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
 {
     public int index;
@@ -1037,7 +1049,7 @@ public class TraderOfferCard : MonoBehaviour, IPointerEnterHandler, IPointerExit
     public Image barFill;
     public TextMeshProUGUI costText;
 
-    // animaèní hodnoty (mìní je TraderUI)
+    // animaÄnÃ­ hodnoty (mÄ›nÃ­ je TraderUI)
     public float sel, hov, entranceX, entranceY, shakeX, barShown;
     public float pop = 1f;
 
