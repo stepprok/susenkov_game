@@ -42,6 +42,10 @@ public class SaveData
     public int day = 1;
     public bool hasWeather;
     public int weather;
+
+    // sušenky ve světě (rozmetané i spadnuté)
+    public bool hasCookies;           // false = starý save bez sušenek, při načtení se sušenky nemění
+    public List<CookieSave> cookies = new List<CookieSave>();
 }
 
 public class SaveManager : MonoBehaviour
@@ -57,6 +61,12 @@ public class SaveManager : MonoBehaviour
     [Header("Reference")]
     public Transform player;
     public BusStopManager busManager;
+
+    [Header("Sušenky")]
+    [Tooltip("Prefab sušenky, z něj se po načtení znovu vytvoří spadnuté sušenky.")]
+    public GameObject cookiePrefab;
+    [Tooltip("Tag, který mají sušenky ve scéně i prefab.")]
+    public string cookieTag = "Cookie";
 
     [Header("Ukládání")]
     public float autosaveInterval = 60f;   // 0 = vypnuto
@@ -83,6 +93,7 @@ public class SaveManager : MonoBehaviour
     {
         ImportPlainJson();   // jen editor / development build
         ResolvePlayer();
+        CookieWorldSaver.Init(cookieTag);   // najde sušenky ve scéně, ještě před načtením savu
         if (busManager == null) busManager = FindFirstObjectByType<BusStopManager>();
 
         Log("Aktivní. Profil: " + (PlayerProfile.IsSet ? PlayerProfile.Provider + "/" + PlayerProfile.Nickname : "host")
@@ -252,6 +263,8 @@ public class SaveManager : MonoBehaviour
             d.weather = (int)ws.Current;
         });
 
+        Section("sušenky", () => CookieWorldSaver.Capture(d));
+
         WriteFile(d);
     }
 
@@ -362,6 +375,8 @@ public class SaveManager : MonoBehaviour
             var ws = WeatherSystem.Instance;
             if (ws != null && d.hasWeather) ws.RestoreWeather((WeatherType)d.weather);
         });
+
+        Section("sušenky", () => CookieWorldSaver.Restore(d, cookiePrefab));
 
         Log("Hra načtena (uloženo " + d.savedAt + ", profil " + d.profileName + ")");
         return true;
