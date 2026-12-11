@@ -10,6 +10,11 @@ public class ItemPickup : MonoBehaviour
 
     private static Transform playerTransform;
     private static float nextPickupTime;
+    private static float lastCooldown;
+
+    /// <summary>0 = cooldown prave zacal, 1 = muzu sbirat (pro kolecko v HUD).</summary>
+    public static float CooldownProgress =>
+        lastCooldown <= 0f ? 1f : Mathf.Clamp01(1f - (nextPickupTime - Time.time) / lastCooldown);
     private static float lastSoundTime;
     private static readonly List<ItemPickup> all = new List<ItemPickup>();
     public static IReadOnlyList<ItemPickup> All => all;
@@ -70,7 +75,7 @@ public class ItemPickup : MonoBehaviour
             picked++;
         }
 
-        if (picked > 0) nextPickupTime = Time.time + cooldown;
+        if (picked > 0) { nextPickupTime = Time.time + cooldown; lastCooldown = cooldown; }
     }
 
     /// <summary>Přidá do inventáře a zničí objekt. Používá i vysavač.</summary>
