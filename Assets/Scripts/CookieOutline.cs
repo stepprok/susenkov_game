@@ -26,6 +26,7 @@ public class CookieOutline : MonoBehaviour
     // jedna sdilena kontrola pohledu pro vsechny susenky (ne raycast z kazde susenky)
     private static CookieOutline lookedAt;
     private static int lastLookFrame = -1;
+    private static Camera cachedCam;
 
     private Renderer[] renderers;
     private Material mat;
@@ -61,7 +62,8 @@ public class CookieOutline : MonoBehaviour
         {
             lastLookFrame = Time.frameCount;
             lookedAt = null;
-            lookedAt = FindLookedAt(Camera.main);
+            if (cachedCam == null) cachedCam = Camera.main;
+            lookedAt = FindLookedAt(cachedCam);
         }
 
         bool want = lookedAt == this;

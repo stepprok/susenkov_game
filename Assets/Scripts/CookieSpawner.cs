@@ -80,6 +80,11 @@ public class CookieSpawner : MonoBehaviour
 
     private bool isTriggered = false;
 
+    /// <summary>Jestli už déšť sušenek proběhl. Ukládej do savu.</summary>
+    public bool IsTriggered => isTriggered;
+
+    private Coroutine rainCoroutine;
+
     private readonly List<GameObject> pool =
         new List<GameObject>();
 
@@ -123,6 +128,12 @@ public class CookieSpawner : MonoBehaviour
         }
     }
 
+    private void OnDestroy()
+    {
+        if (Instance == this)
+            Instance = null;
+    }
+
     private void Start()
     {
         if (SettingsManager.CookieAnimation)
@@ -163,6 +174,38 @@ public class CookieSpawner : MonoBehaviour
         }
 
         return playerT;
+    }
+
+    // -------------------------------------------------
+    // LOAD
+    // -------------------------------------------------
+
+    /// <summary>
+    /// Zavolat po načtení savu, až je hráč už na uložené pozici.
+    /// rainWasTriggered = hodnota IsTriggered uložená v savu.
+    /// </summary>
+    public void RestoreAfterLoad(bool rainWasTriggered)
+    {
+        // zastavit rozběhnutý déšť (kdyby běžel při loadu)
+        if (rainCoroutine != null)
+        {
+            StopCoroutine(rainCoroutine);
+            rainCoroutine = null;
+        }
+
+        // zahodit zastaralé reference
+        playerT = null;
+        activeFlights.Clear();
+        lodList.Clear();
+        lodUpdateIndex = 0;
+        nextDespawnCheck = 0f;
+        nextLodCheck = 0f;
+
+        isTriggered = rainWasTriggered;
+
+        // déšť už proběhl -> rovnou zapnout průběžné doplňování
+        if (rainWasTriggered && DynamicCookieSpawner.Instance != null)
+            DynamicCookieSpawner.Instance.ResetAfterLoad();
     }
 
     // -------------------------------------------------
@@ -357,14 +400,16 @@ public class CookieSpawner : MonoBehaviour
 
     private GameObject GetCookie()
     {
-        if (pool.Count > 0)
+        // pool může obsahovat zničené objekty (např. po změně scény)
+        while (pool.Count > 0)
         {
             int last = pool.Count - 1;
 
             GameObject c = pool[last];
             pool.RemoveAt(last);
 
-            return c;
+            if (c != null)
+                return c;
         }
 
         GameObject n = Instantiate(cookiePrefab);
@@ -455,7 +500,7 @@ public class CookieSpawner : MonoBehaviour
 
         if (SettingsManager.CookieAnimation)
         {
-            StartCoroutine(RainRoutine(playerPosition));
+            rainCoroutine = StartCoroutine(RainRoutine(playerPosition));
         }
         else if (DynamicCookieSpawner.Instance != null)
         {
@@ -548,6 +593,8 @@ public class CookieSpawner : MonoBehaviour
             waited += Time.deltaTime;
             yield return null;
         }
+
+        rainCoroutine = null;
 
         // Předání systému.
         if (DynamicCookieSpawner.Instance != null)

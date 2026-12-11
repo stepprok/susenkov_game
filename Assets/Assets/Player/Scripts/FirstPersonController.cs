@@ -135,10 +135,47 @@ namespace EasyPeasyFirstPersonController
 
             isGrounded = characterController.isGrounded || Physics.CheckSphere(groundCheck.position, characterController.radius * 0.9f, groundMask, QueryTriggerInteraction.Ignore);
 
+            // Batoh otevřený → žádný pohyb ani otáčení kamery, kurzor volný pro klikání
+            if (IsInventoryOpen())
+            {
+                currentVelocity = Vector3.zero;
+                moveDirection.x = 0f;
+                moveDirection.z = 0f;
+                // jen gravitační dosednutí, ať neskočí do vzduchu
+                if (!isGrounded)
+                {
+                    moveDirection.y -= gravity * Time.deltaTime;
+                    characterController.Move(new Vector3(0f, moveDirection.y, 0f) * Time.deltaTime);
+                }
+                else
+                {
+                    moveDirection.y = -2f;
+                }
+
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                UpdateVisuals();
+                return;
+            }
+
+            // Batoh zavřený → normální hra, kurzor zamčený
+            if (Cursor.lockState != CursorLockMode.Locked)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+
             currentState.UpdateState();
             HandleSounds();
             HandleRotation();
             UpdateVisuals();
+        }
+
+        /// <summary>True, když je otevřený UI batoh / inventář.</summary>
+        private static bool IsInventoryOpen()
+        {
+            var inv = InventoryManager.Instance;
+            return inv != null && inv.inventoryUI != null && inv.inventoryUI.activeSelf;
         }
 
         private void HandleSounds()

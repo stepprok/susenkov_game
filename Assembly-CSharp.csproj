@@ -156,7 +156,9 @@
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TextConsoleSimulator.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TeleType.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_TextEventCheck.cs" />
+    <Compile Include="Assets\Scripts\QuestManager.cs" />
     <Compile Include="Assets\Assets\Player\Scripts\States\PlayerSwimmingState.cs" />
+    <Compile Include="Assets\Scripts\BackpackBridge.cs" />
     <Compile Include="Assets\Scripts\DistanceRenderCulling.cs" />
     <Compile Include="Assets\Assets\People\CityPeople\Demo_Scenes\Scripts\PackageExporterRefs.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TextMeshProFloatingText.cs" />

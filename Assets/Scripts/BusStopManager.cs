@@ -765,6 +765,7 @@ public class BusStopManager : MonoBehaviour
 
         if (playerController) playerController.enabled = true;
         Cursor.lockState = CursorLockMode.Locked;
+        QuestManager.Instance?.NotifyBus();
         Cursor.visible = false;
         isTraveling = false;
     }

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-/// <summary>Vysavaè na sušenky. Model se vytvoøí kódem a pøilepí ke kameøe. V = vzít/schovat, držet LMB = vysávat.</summary>
+/// <summary>Vysavaï¿½ na suï¿½enky. Model se vytvoï¿½ï¿½ kï¿½dem a pï¿½ilepï¿½ ke kameï¿½e. V = vzï¿½t/schovat, drï¿½et LMB = vysï¿½vat.</summary>
 public class CookieVacuum : MonoBehaviour
 {
     public static CookieVacuum Instance;
@@ -14,14 +14,15 @@ public class CookieVacuum : MonoBehaviour
     public float collectDistance = 0.6f;
     public float collectInterval = 0.12f;
 
-    [Header("Model v ruce (pravá strana)")]
+    [Header("Model v ruce (pravï¿½ strana)")]
     public Vector3 modelLocalPos = new Vector3(0.33f, -0.32f, 0.65f);
     public Vector3 modelLocalEuler = new Vector3(0f, -8f, 0f);
 
     private Transform model, nozzle;
     private bool equipped, rainedThisHold;
     private float nextCollect;
-    private readonly List<ItemPickup> temp = new List<ItemPickup>();
+    private Camera cachedCam;
+    private float cosCone;
 
     public bool IsEquipped => equipped;
 
@@ -29,6 +30,7 @@ public class CookieVacuum : MonoBehaviour
     {
         if (Instance == null) Instance = this;
         else { Destroy(this); return; }
+        cosCone = Mathf.Cos(coneAngle * Mathf.Deg2Rad);
     }
 
     private void OnDestroy() { if (Instance == this) Instance = null; }
@@ -61,37 +63,43 @@ public class CookieVacuum : MonoBehaviour
     private void Suck()
     {
         var inv = InventoryManager.Instance;
-        var cam = Camera.main;
-        if (inv == null || cam == null || nozzle == null) return;
-        if (inv.items.Count >= inv.capacity) return; // plný batoh
+        if (cachedCam == null) cachedCam = Camera.main;
+        if (inv == null || cachedCam == null || nozzle == null) return;
+        if (inv.items.Count >= inv.capacity) return;
 
         Vector3 origin = nozzle.position;
-        Vector3 fwd = cam.transform.forward;
+        Vector3 fwd = cachedCam.transform.forward;
+        float rangeSq = range * range;
+        float collectSq = collectDistance * collectDistance;
+        float dt = Time.deltaTime;
+        var list = ItemPickup.All;
 
-        temp.Clear();
-        temp.AddRange(ItemPickup.All);
-
-        foreach (var p in temp)
+        for (int i = 0, n = list.Count; i < n; i++)
         {
+            var p = list[i];
             if (p == null) continue;
-            Vector3 to = p.transform.position - origin;
-            float dist = to.magnitude;
-            if (dist > range) continue;
-            if (dist > 0.8f && Vector3.Angle(fwd, to) > coneAngle) continue;
 
-            var rb = p.GetComponent<Rigidbody>();
+            Vector3 to = p.transform.position - origin;
+            float distSq = to.sqrMagnitude;
+            if (distSq > rangeSq) continue;
+
+            float dist = Mathf.Sqrt(distSq);
+            if (dist > 0.8f && Vector3.Dot(fwd, to) < cosCone * dist) continue;
+
+            var rb = p.CachedRb;
             if (rb != null && !rb.isKinematic) rb.isKinematic = true;
 
-            float speed = pullSpeed * Mathf.Lerp(1.6f, 0.6f, dist / range); // blíž = rychleji
-            p.transform.position = Vector3.MoveTowards(p.transform.position, origin, speed * Time.deltaTime);
+            float speed = pullSpeed * Mathf.Lerp(1.6f, 0.6f, dist / range);
+            p.transform.position = Vector3.MoveTowards(p.transform.position, origin, speed * dt);
 
-            if (dist <= collectDistance && Time.time >= nextCollect)
+            if (distSq <= collectSq && Time.time >= nextCollect)
             {
                 if (p.TryCollect(!rainedThisHold)) rainedThisHold = true;
                 nextCollect = Time.time + collectInterval;
             }
         }
     }
+
 
     private void BuildModel()
     {
@@ -119,7 +127,7 @@ public class CookieVacuum : MonoBehaviour
         nozzle.localPosition = new Vector3(0, 0, 0.5f);
     }
 
-    /// <summary>Pomocná funkce pro skládání modelù z primitiv (bez collideru).</summary>
+    /// <summary>Pomocnï¿½ funkce pro sklï¿½dï¿½nï¿½ modelï¿½ z primitiv (bez collideru).</summary>
     public static GameObject MakePart(PrimitiveType type, Transform parent, string name,
                                       Vector3 pos, Vector3 euler, Vector3 scale, Color color)
     {

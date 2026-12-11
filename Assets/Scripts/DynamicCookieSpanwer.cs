@@ -66,7 +66,7 @@ public class DynamicCookieSpawner : MonoBehaviour
         if (!isSystemActive) return;
         if (player == null) { FindPlayer(); return; }
 
-        if (Vector3.Distance(player.position, lastCheckPosition) >= stepThreshold)
+        if ((player.position - lastCheckPosition).sqrMagnitude >= stepThreshold * stepThreshold)
         {
             lastCheckPosition = player.position;
             ManageCookiesAroundPlayer();
@@ -84,6 +84,19 @@ public class DynamicCookieSpawner : MonoBehaviour
         else if (Prefab == null) Debug.LogWarning("DynamicCookieSpawner: není nastavený prefab sušenky.");
 
         ManageCookiesAroundPlayer();
+    }
+
+    /// <summary>Zavolat po načtení hry (až je hráč na místě).</summary>
+    public void ResetAfterLoad()
+    {
+        StopAllCoroutines();          // pojistka proti zaseknutému SpawnRoutine
+        spawning = false;
+        queuedSpawns = 0;
+        activeCookies.Clear();        // staré sušenky řeší despawn podle ItemPickup.All
+
+        cs = CookieSpawner.Instance;
+        player = null;                // znovu najít hráče (po loadu může být nový objekt)
+        ActivateSystem();
     }
 
     private void ManageCookiesAroundPlayer()
@@ -115,25 +128,31 @@ public class DynamicCookieSpawner : MonoBehaviour
     private IEnumerator SpawnRoutine()
     {
         spawning = true;
-        while (queuedSpawns > 0 && isSystemActive)
+        try
         {
-            for (int i = 0; i < spawnPerFrame && queuedSpawns > 0; i++)
+            while (queuedSpawns > 0 && isSystemActive)
             {
-                queuedSpawns--;
-                if (player == null || !TryGetGroundPosition(out Vector3 groundPos)) continue;
+                for (int i = 0; i < spawnPerFrame && queuedSpawns > 0; i++)
+                {
+                    queuedSpawns--;
+                    if (player == null || !TryGetGroundPosition(out Vector3 groundPos)) continue;
 
-                var cookie = Instantiate(Prefab, groundPos + Vector3.up * dropHeight,
-                    Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
+                    var cookie = Instantiate(Prefab, groundPos + Vector3.up * dropHeight,
+                        Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
 
-                Rigidbody rb = cs.PrepareCookie(cookie);   // Rigidbody + ItemPickup + collidery
-                cookie.SetActive(true);
-                cs.RegisterLod(cookie);
-                activeCookies.Add(cookie);
-                StartCoroutine(SettleRoutine(cookie, rb, groundPos.y));
+                    Rigidbody rb = cs.PrepareCookie(cookie);   // Rigidbody + ItemPickup + collidery
+                    cookie.SetActive(true);
+                    cs.RegisterLod(cookie);
+                    activeCookies.Add(cookie);
+                    StartCoroutine(SettleRoutine(cookie, rb, groundPos.y));
+                }
+                yield return null;
             }
-            yield return null;
         }
-        spawning = false;
+        finally
+        {
+            spawning = false;
+        }
     }
 
     /// <summary>Nechá sušenku spadnout, pak ji zmrazí a ohlídá, aby nebyla pod povrchem.</summary>

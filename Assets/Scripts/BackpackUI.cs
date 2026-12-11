@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -8,32 +9,37 @@ using UnityEngine.InputSystem.UI;
 #endif
 
 /// <summary>
-/// UI batohu: mřížka okýnek. V každém okýnku je věc (sušenka má svou ikonku), počet kusů
-/// a pod tím předpokládaná prodejní cena ve stánku (včetně aktuálních akcií).
-/// Ovládání (klávesa I, šipky, Enter) zůstává v InventoryManageru, okýnko jde vybrat i kliknutím.
+/// UI batohu – vypadá jako skutečný batoh: chlopeň, spony, popruhy, kapsy.
+/// Při otevření animuje odklopení chlopně.
+/// Ovládání (I, šipky, Enter) zůstává v InventoryManageru.
 ///
-/// Použití: přidej tento skript na libovolný GameObject ve scéně (např. na ten s InventoryManager).
+/// Otevření: inventoryUI.SetActive(true);  (+ BackpackBridge zavolá PlayOpen)
+/// Zavření:  BackpackBridge.CloseAnimated() nebo PlayClose(() => inventoryUI.SetActive(false))
 /// </summary>
 [DefaultExecutionOrder(-50)]
 public class BackpackUI : MonoBehaviour
 {
     [Header("Obecné")]
     [SerializeField] private string title = "BATOH";
-    [SerializeField] private Vector2 panelSize = new Vector2(960, 640);
-    [SerializeField] private Vector2 slotSize = new Vector2(150, 190);
-    [Tooltip("Ikonka sušenky. Když je prázdné, vezme se z HUDManageru, jinak se nakreslí.")]
+    [SerializeField] private Vector2 panelSize = new Vector2(920, 700);
+    [SerializeField] private Vector2 slotSize = new Vector2(160, 195);
     [SerializeField] private Sprite cookieIcon;
 
-    [Header("Barvy")]
-    [SerializeField] private Color panelColor = new Color32(0x1B, 0x1D, 0x2A, 240);
-    [SerializeField] private Color headerColor = new Color32(0x2A, 0x2D, 0x44, 255);
-    [SerializeField] private Color slotColor = new Color32(0x2A, 0x2D, 0x44, 255);
-    [SerializeField] private Color accentColor = new Color32(0xF2, 0xB8, 0x4B, 255);
-    [SerializeField] private Color textColor = new Color32(0xE6, 0xE8, 0xF0, 255);
-    [SerializeField] private Color mutedColor = new Color32(0x9A, 0xA3, 0xAD, 255);
-    [SerializeField] private Color priceColor = new Color32(0x6B, 0xE0, 0x8A, 255);
-    [SerializeField] private Color trackColor = new Color32(0xFF, 0xFF, 0xFF, 25);
-    [SerializeField] private Color handleColor = new Color32(0xF2, 0xB8, 0x4B, 200);
+    [Header("Animace")]
+    [SerializeField] private float openDuration = 0.35f;
+    [SerializeField] private float closeDuration = 0.22f;
+
+    static readonly Color32 LeatherDark  = new Color32(0x2A, 0x1A, 0x10, 250);
+    static readonly Color32 LeatherMid   = new Color32(0x3E, 0x28, 0x18, 255);
+    static readonly Color32 LeatherLight = new Color32(0x5A, 0x3C, 0x24, 255);
+    static readonly Color32 LeatherDeep  = new Color32(0x1E, 0x12, 0x0A, 255);
+    static readonly Color32 Brass        = new Color32(0xD4, 0xA0, 0x3A, 255);
+    static readonly Color32 BrassDark    = new Color32(0xA0, 0x78, 0x28, 255);
+    static readonly Color32 Stitch       = new Color32(0xC8, 0xA8, 0x78, 40);
+    static readonly Color32 Cream        = new Color32(0xF0, 0xE4, 0xD0, 255);
+    static readonly Color32 Muted        = new Color32(0xB0, 0x98, 0x78, 255);
+    static readonly Color32 PriceGreen   = new Color32(0x7C, 0xD4, 0x8A, 255);
+    static readonly Color32 PocketInner  = new Color32(0x24, 0x16, 0x0C, 255);
 
     private class Slot
     {
@@ -45,21 +51,23 @@ public class BackpackUI : MonoBehaviour
     }
 
     private GameObject panel;
-    private TextMeshProUGUI hiddenText; // InventoryManager do něj dál píše (kvůli kompatibilitě)
+    private TextMeshProUGUI hiddenText;
     private TextMeshProUGUI moneyText, capacityText, stockText, emptyText;
-    private RectTransform gridRt, viewportRt;
+    private RectTransform gridRt, viewportRt, flapRt;
+    private LayoutElement flapLe;
     private ScrollRect scroll;
-    private Sprite roundedSprite;
+    private Sprite roundedSprite, circleSprite;
     private readonly List<Slot> slots = new List<Slot>();
-    private string lastKey;
-
-    // ------------------------------------------------------------------
-    // Životní cyklus
-    // ------------------------------------------------------------------
+    private int lastCount = -1, lastStock = -1, lastCap = -1, lastListVer = -1;
+    private float lastMoney = float.NaN;
+    private string lastSelected;
+    private Coroutine animRoutine;
+    private float flapOpenHeight = 110f;
 
     private void Awake()
     {
-        roundedSprite = CreateRoundedSprite(64, 16);
+        roundedSprite = CreateRoundedSprite(64, 12);
+        circleSprite = CreateCircleSprite(64);
         if (cookieIcon == null)
         {
             var hud = FindFirstObjectByType<HUDManager>();
@@ -79,47 +87,141 @@ public class BackpackUI : MonoBehaviour
         var inv = InventoryManager.Instance;
         if (inv == null) return;
 
-        // překreslit jen když se něco změnilo
-        string key = inv.items.Count + "|" + inv.SelectedItem + "|" + inv.money.ToString("F3") + "|" +
-                     StockMarket.Version + "|" + inv.capacity + "|" + string.Join(",", inv.items);
-        if (key == lastKey) return;
-        lastKey = key;
+        // levnější dirty-check bez string.Join / ToString každý frame
+        string sel = inv.SelectedItem;
+        if (inv.items.Count == lastCount &&
+            inv.capacity == lastCap &&
+            StockMarket.Version == lastStock &&
+            inv.money == lastMoney &&
+            sel == lastSelected &&
+            ItemPickup.ListVersion == lastListVer)
+            return;
+
+        lastCount = inv.items.Count;
+        lastCap = inv.capacity;
+        lastStock = StockMarket.Version;
+        lastMoney = inv.money;
+        lastSelected = sel;
+        lastListVer = ItemPickup.ListVersion;
         Refresh(inv);
     }
-
-    // ------------------------------------------------------------------
-    // Napojení na InventoryManager
-    // ------------------------------------------------------------------
 
     private void LinkToInventory()
     {
         var inv = FindFirstObjectByType<InventoryManager>();
         if (inv == null)
         {
-            Debug.LogWarning("BackpackUI: ve scéně není InventoryManager, UI není s čím propojit.");
+            Debug.LogWarning("BackpackUI: ve scéně není InventoryManager.");
             return;
         }
-
         if (inv.inventoryUI != null && inv.inventoryUI != panel
             && !panel.transform.IsChildOf(inv.inventoryUI.transform))
-        {
             inv.inventoryUI.SetActive(false);
-        }
 
         inv.inventoryUI = panel;
         inv.inventoryText = hiddenText;
     }
 
-    // ------------------------------------------------------------------
-    // Data -> okýnka
-    // ------------------------------------------------------------------
+    // ============================================================ ANIMACE
+
+    public void PlayOpen()
+    {
+        if (panel == null) return;
+        if (!panel.activeSelf) panel.SetActive(true);
+        if (animRoutine != null) StopCoroutine(animRoutine);
+        animRoutine = StartCoroutine(OpenAnim());
+    }
+
+    public void PlayClose(System.Action onDone = null)
+    {
+        if (panel == null || !panel.activeSelf)
+        {
+            onDone?.Invoke();
+            return;
+        }
+        if (animRoutine != null) StopCoroutine(animRoutine);
+        animRoutine = StartCoroutine(CloseAnim(onDone));
+    }
+
+    private IEnumerator OpenAnim()
+    {
+        if (flapLe == null || panel == null) yield break;
+
+        flapLe.preferredHeight = 8f;
+        panel.transform.localScale = new Vector3(0.92f, 0.85f, 1f);
+        if (gridRt != null) gridRt.localScale = new Vector3(1f, 0.01f, 1f);
+
+        float t = 0f;
+        float dur = Mathf.Max(0.05f, openDuration);
+
+        while (t < 1f)
+        {
+            t += Time.unscaledDeltaTime / dur;
+            float e = EaseOutBack(Mathf.Clamp01(t));
+
+            flapLe.preferredHeight = Mathf.Lerp(8f, flapOpenHeight, e);
+            panel.transform.localScale = Vector3.Lerp(
+                new Vector3(0.92f, 0.85f, 1f), Vector3.one, e);
+
+            if (gridRt != null && t > 0.2f)
+            {
+                float g = EaseOutBack(Mathf.Clamp01((t - 0.2f) / 0.55f));
+                gridRt.localScale = new Vector3(1f, Mathf.Lerp(0.01f, 1f, g), 1f);
+            }
+            yield return null;
+        }
+
+        flapLe.preferredHeight = flapOpenHeight;
+        panel.transform.localScale = Vector3.one;
+        if (gridRt != null) gridRt.localScale = Vector3.one;
+        animRoutine = null;
+    }
+
+    private IEnumerator CloseAnim(System.Action onDone)
+    {
+        if (flapLe == null || panel == null)
+        {
+            onDone?.Invoke();
+            yield break;
+        }
+
+        float t = 0f;
+        float dur = Mathf.Max(0.05f, closeDuration);
+        Vector3 startScale = panel.transform.localScale;
+        float startFlap = flapLe.preferredHeight;
+        float startGridY = gridRt != null ? gridRt.localScale.y : 1f;
+
+        while (t < 1f)
+        {
+            t += Time.unscaledDeltaTime / dur;
+            float e = Mathf.Clamp01(t);
+
+            flapLe.preferredHeight = Mathf.Lerp(startFlap, 8f, e);
+            panel.transform.localScale = Vector3.Lerp(startScale, new Vector3(0.92f, 0.85f, 1f), e);
+            if (gridRt != null)
+                gridRt.localScale = new Vector3(1f, Mathf.Lerp(startGridY, 0.01f, e), 1f);
+            yield return null;
+        }
+
+        animRoutine = null;
+        onDone?.Invoke();
+    }
+
+    private static float EaseOutBack(float x)
+    {
+        const float c1 = 1.70158f;
+        const float c3 = c1 + 1f;
+        return 1f + c3 * Mathf.Pow(x - 1f, 3f) + c1 * Mathf.Pow(x - 1f, 2f);
+    }
+
+    // ============================================================ REFRESH
 
     private void Refresh(InventoryManager inv)
     {
         moneyText.text = $"{inv.money:F2} $";
-        capacityText.text = $"{inv.items.Count} / {inv.capacity}";
+        capacityText.text = $"{inv.items.Count}/{inv.capacity}";
         float m = StockMarket.Multiplier;
-        string mc = m >= 1f ? "#6BE08A" : "#FF5A4D";
+        string mc = m >= 1f ? "#7CD48A" : "#FF6B5A";
         stockText.text = $"Akcie <color={mc}>×{m:0.0}</color>";
 
         var kinds = inv.DistinctItems();
@@ -154,14 +256,14 @@ public class BackpackUI : MonoBehaviour
             {
                 float each = stall.GetItemPrice(item);
                 s.price.text = count > 1
-                    ? $"≈ {Money(each)} $/ks\n<size=80%><color=#9AA3AD>celkem {Money(each * count)} $</color></size>"
+                    ? $"≈ {Money(each)} $/ks\n<color=#B09878><size=80%>celkem {Money(each * count)} $</size></color>"
                     : $"≈ {Money(each)} $";
             }
             else s.price.text = "? $";
 
             bool sel = item == selected;
-            s.border.color = sel ? accentColor : new Color(1, 1, 1, 0.06f);
-            s.rt.localScale = Vector3.one * (sel ? 1.04f : 1f);
+            s.border.color = sel ? (Color)Brass : new Color(1f, 0.85f, 0.6f, 0.15f);
+            s.rt.localScale = Vector3.one * (sel ? 1.05f : 1f);
         }
 
         ScrollToSelected(kinds.IndexOf(selected));
@@ -172,17 +274,18 @@ public class BackpackUI : MonoBehaviour
         if (index < 0) return;
         Canvas.ForceUpdateCanvases();
         var grid = gridRt.GetComponent<GridLayoutGroup>();
-        int cols = Mathf.Max(1, Mathf.FloorToInt((gridRt.rect.width - grid.padding.horizontal + grid.spacing.x) / (grid.cellSize.x + grid.spacing.x)));
+        int cols = Mathf.Max(1, Mathf.FloorToInt(
+            (gridRt.rect.width - grid.padding.horizontal + grid.spacing.x) /
+            (grid.cellSize.x + grid.spacing.x)));
         int row = index / cols;
         float rowH = grid.cellSize.y + grid.spacing.y;
         float top = grid.padding.top + row * rowH;
         float bottom = top + grid.cellSize.y;
-
         float viewH = viewportRt.rect.height;
         float max = Mathf.Max(0f, gridRt.rect.height - viewH);
         float off = gridRt.anchoredPosition.y;
-        if (bottom + 8 > off + viewH) off = bottom + 8 - viewH;
-        if (top - 8 < off) off = top - 8;
+        if (bottom + 12 > off + viewH) off = bottom + 12 - viewH;
+        if (top - 12 < off) off = top - 12;
         scroll.velocity = Vector2.zero;
         gridRt.anchoredPosition = new Vector2(gridRt.anchoredPosition.x, Mathf.Clamp(off, 0f, max));
     }
@@ -191,16 +294,12 @@ public class BackpackUI : MonoBehaviour
 
     private static Color ColorFor(string item)
     {
-        // každá věc má stálou barvu podle názvu
         int h = 0;
         foreach (char c in item) h = h * 31 + c;
-        float hue = (Mathf.Abs(h) % 360) / 360f;
-        return Color.HSVToRGB(hue, 0.45f, 0.85f);
+        return Color.HSVToRGB((Mathf.Abs(h) % 360) / 360f, 0.4f, 0.7f);
     }
 
-    // ------------------------------------------------------------------
-    // Stavba UI
-    // ------------------------------------------------------------------
+    // ============================================================ BUILD
 
     private void Build()
     {
@@ -212,45 +311,117 @@ public class BackpackUI : MonoBehaviour
         var panelRt = panel.GetComponent<RectTransform>();
         panelRt.anchorMin = panelRt.anchorMax = panelRt.pivot = new Vector2(0.5f, 0.5f);
         panelRt.sizeDelta = panelSize;
-        SetRounded(panel.AddComponent<Image>(), panelColor);
+        SetRounded(panel.AddComponent<Image>(), LeatherDark);
 
-        var vlg = panel.AddComponent<VerticalLayoutGroup>();
-        vlg.padding = new RectOffset(20, 20, 20, 20);
-        vlg.spacing = 12;
-        vlg.childControlWidth = true;
-        vlg.childControlHeight = true;
-        vlg.childForceExpandWidth = true;
-        vlg.childForceExpandHeight = false;
+        var root = panel.AddComponent<VerticalLayoutGroup>();
+        root.padding = new RectOffset(0, 0, 0, 0);
+        root.spacing = 0;
+        root.childControlWidth = true;
+        root.childControlHeight = true;
+        root.childForceExpandWidth = true;
+        root.childForceExpandHeight = false;
 
-        // --- Hlavička: název | peníze | akcie | obsazenost ---
-        var header = NewUI("Header", panel.transform);
-        SetRounded(header.AddComponent<Image>(), headerColor);
-        header.AddComponent<LayoutElement>().preferredHeight = 64;
-        var hh = header.AddComponent<HorizontalLayoutGroup>();
-        hh.padding = new RectOffset(24, 24, 0, 0);
-        hh.spacing = 30;
+        BuildFlap();
+        BuildBody();
+        BuildFooter();
+        BuildStraps();
+
+        var hiddenGo = NewUI("LegacyText", panel.transform);
+        hiddenGo.AddComponent<LayoutElement>().ignoreLayout = true;
+        hiddenText = hiddenGo.AddComponent<TextMeshProUGUI>();
+        hiddenText.enabled = false;
+    }
+
+    private void BuildFlap()
+    {
+        var flap = NewUI("Flap", panel.transform);
+        SetRounded(flap.AddComponent<Image>(), LeatherMid);
+        flapLe = flap.AddComponent<LayoutElement>();
+        flapLe.preferredHeight = flapOpenHeight;
+        flapRt = flap.GetComponent<RectTransform>();
+
+        var flapInner = NewUI("FlapInner", flap.transform);
+        var fiRt = flapInner.GetComponent<RectTransform>();
+        Stretch(fiRt);
+        fiRt.offsetMin = new Vector2(10, 8);
+        fiRt.offsetMax = new Vector2(-10, -8);
+        SetRounded(flapInner.AddComponent<Image>(), LeatherLight);
+        flapInner.GetComponent<Image>().raycastTarget = false;
+
+        AddStitchLine(flap.transform, 0.18f);
+        AddStitchLine(flap.transform, 0.82f);
+
+        var headerRow = NewUI("HeaderRow", flap.transform);
+        var hrRt = headerRow.GetComponent<RectTransform>();
+        Stretch(hrRt);
+        hrRt.offsetMin = new Vector2(28, 16);
+        hrRt.offsetMax = new Vector2(-28, -16);
+        var hh = headerRow.AddComponent<HorizontalLayoutGroup>();
+        hh.spacing = 20;
         hh.childAlignment = TextAnchor.MiddleLeft;
         hh.childControlWidth = true;
         hh.childControlHeight = true;
         hh.childForceExpandWidth = false;
         hh.childForceExpandHeight = true;
 
-        var titleTmp = Text(header.transform, title, 36, accentColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
-        titleTmp.characterSpacing = 6;
-        titleTmp.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
-        stockText = Text(header.transform, "", 26, textColor, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
-        moneyText = Text(header.transform, "", 30, priceColor, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
-        capacityText = Text(header.transform, "", 26, mutedColor, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+        var titleTmp = Text(headerRow.transform, title, 38, Brass, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
+        titleTmp.characterSpacing = 4;
+        titleTmp.textWrappingMode = TextWrappingModes.NoWrap;
+        titleTmp.overflowMode = TextOverflowModes.Overflow;
+        var tLe = titleTmp.gameObject.AddComponent<LayoutElement>();
+        tLe.flexibleWidth = 1;
+        tLe.minWidth = 130;
 
-        var divider = NewUI("Divider", panel.transform);
-        divider.AddComponent<Image>().color = accentColor;
-        divider.AddComponent<LayoutElement>().preferredHeight = 3;
+        stockText = Text(headerRow.transform, "", 22, Cream, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+        stockText.textWrappingMode = TextWrappingModes.NoWrap;
+        moneyText = Text(headerRow.transform, "", 26, PriceGreen, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+        moneyText.textWrappingMode = TextWrappingModes.NoWrap;
+        capacityText = Text(headerRow.transform, "", 22, Muted, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+        capacityText.textWrappingMode = TextWrappingModes.NoWrap;
 
-        // --- Scroll s mřížkou ---
-        var scrollGo = NewUI("Scroll View", panel.transform);
-        var scrollLe = scrollGo.AddComponent<LayoutElement>();
-        scrollLe.flexibleHeight = 1;
-        scrollLe.minHeight = 100;
+        var buckle = NewUI("Buckle", flap.transform);
+        var bRt = buckle.GetComponent<RectTransform>();
+        bRt.anchorMin = bRt.anchorMax = new Vector2(0.5f, 0f);
+        bRt.pivot = new Vector2(0.5f, 0f);
+        bRt.sizeDelta = new Vector2(56, 22);
+        bRt.anchoredPosition = new Vector2(0, -6);
+        SetRounded(buckle.AddComponent<Image>(), BrassDark);
+
+        var buckleInner = NewUI("BuckleInner", buckle.transform);
+        var biRt = buckleInner.GetComponent<RectTransform>();
+        Stretch(biRt);
+        biRt.offsetMin = new Vector2(6, 5);
+        biRt.offsetMax = new Vector2(-6, -5);
+        SetRounded(buckleInner.AddComponent<Image>(), Brass);
+        buckleInner.GetComponent<Image>().raycastTarget = false;
+    }
+
+    private void BuildBody()
+    {
+        var belt = NewUI("Belt", panel.transform);
+        belt.AddComponent<Image>().color = Brass;
+        belt.AddComponent<LayoutElement>().preferredHeight = 5;
+
+        var beltShadow = NewUI("BeltShadow", panel.transform);
+        beltShadow.AddComponent<Image>().color = new Color(0, 0, 0, 0.35f);
+        beltShadow.AddComponent<LayoutElement>().preferredHeight = 4;
+
+        var body = NewUI("Body", panel.transform);
+        var bodyLe = body.AddComponent<LayoutElement>();
+        bodyLe.flexibleHeight = 1;
+        bodyLe.minHeight = 200;
+        var bodyBg = body.AddComponent<Image>();
+        bodyBg.color = LeatherDeep;
+        bodyBg.raycastTarget = false;
+
+        var bodyPad = body.AddComponent<VerticalLayoutGroup>();
+        bodyPad.padding = new RectOffset(36, 28, 18, 10);
+        bodyPad.childControlWidth = true;
+        bodyPad.childControlHeight = true;
+        bodyPad.childForceExpandWidth = true;
+        bodyPad.childForceExpandHeight = true;
+
+        var scrollGo = NewUI("Scroll View", body.transform);
         scrollGo.AddComponent<Image>().color = new Color(0, 0, 0, 0.001f);
         scroll = scrollGo.AddComponent<ScrollRect>();
 
@@ -264,33 +435,33 @@ public class BackpackUI : MonoBehaviour
         gridRt.anchorMin = new Vector2(0, 1);
         gridRt.anchorMax = new Vector2(1, 1);
         gridRt.pivot = new Vector2(0.5f, 1);
-        gridRt.offsetMin = new Vector2(0, 0);
-        gridRt.offsetMax = new Vector2(-14, 0);
+        gridRt.offsetMin = Vector2.zero;
+        gridRt.offsetMax = new Vector2(-12, 0);
+
         var grid = gridGo.AddComponent<GridLayoutGroup>();
         grid.cellSize = slotSize;
         grid.spacing = new Vector2(14, 14);
-        grid.padding = new RectOffset(8, 8, 10, 10);
+        grid.padding = new RectOffset(4, 4, 6, 10);
         grid.startCorner = GridLayoutGroup.Corner.UpperLeft;
         grid.childAlignment = TextAnchor.UpperLeft;
-        var fitter = gridGo.AddComponent<ContentSizeFitter>();
-        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        gridGo.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-        emptyText = Text(viewport.transform, "Batoh je prázdný.", 30, mutedColor, FontStyles.Italic, TextAlignmentOptions.Center);
+        emptyText = Text(viewport.transform, "Batoh je prázdný.", 28, Muted, FontStyles.Italic, TextAlignmentOptions.Center);
         Stretch(emptyText.rectTransform);
 
-        // --- Scrollbar ---
         var scrollbarGo = NewUI("Scrollbar", scrollGo.transform);
         var sbRt = scrollbarGo.GetComponent<RectTransform>();
         sbRt.anchorMin = new Vector2(1, 0);
         sbRt.anchorMax = new Vector2(1, 1);
         sbRt.pivot = new Vector2(1, 1);
-        sbRt.sizeDelta = new Vector2(8, 0);
-        SetRounded(scrollbarGo.AddComponent<Image>(), trackColor);
+        sbRt.sizeDelta = new Vector2(7, 0);
+        SetRounded(scrollbarGo.AddComponent<Image>(), new Color(1, 1, 1, 0.08f));
+
         var slidingArea = NewUI("Sliding Area", scrollbarGo.transform);
         Stretch(slidingArea.GetComponent<RectTransform>());
         var handle = NewUI("Handle", slidingArea.transform);
         var handleImg = handle.AddComponent<Image>();
-        SetRounded(handleImg, handleColor);
+        SetRounded(handleImg, Brass);
         var scrollbar = scrollbarGo.AddComponent<Scrollbar>();
         scrollbar.handleRect = handle.GetComponent<RectTransform>();
         scrollbar.targetGraphic = handleImg;
@@ -301,86 +472,194 @@ public class BackpackUI : MonoBehaviour
         scroll.horizontal = false;
         scroll.vertical = true;
         scroll.movementType = ScrollRect.MovementType.Clamped;
-        scroll.scrollSensitivity = 30;
+        scroll.scrollSensitivity = 36;
         scroll.verticalScrollbar = scrollbar;
         scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+    }
 
-        // --- Nápověda ---
-        string a = ColorUtility.ToHtmlStringRGB(accentColor);
-        Text(panel.transform,
-            $"<color=#{a}>[Šipky / klik]</color> výběr     <color=#{a}>[Enter]</color> vzít do ruky     <color=#{a}>[I]</color> zavřít     <color=#9AA3AD>ceny jsou odhad prodeje ve stánku</color>",
-            20, mutedColor, FontStyles.Normal, TextAlignmentOptions.Center)
-            .gameObject.AddComponent<LayoutElement>().preferredHeight = 28;
+    private void BuildFooter()
+    {
+        var footer = NewUI("Footer", panel.transform);
+        SetRounded(footer.AddComponent<Image>(), LeatherMid);
+        footer.AddComponent<LayoutElement>().preferredHeight = 44;
 
-        // --- Skrytý text pro InventoryManager ---
-        var hiddenGo = NewUI("LegacyText", panel.transform);
-        hiddenGo.AddComponent<LayoutElement>().ignoreLayout = true;
-        hiddenText = hiddenGo.AddComponent<TextMeshProUGUI>();
-        hiddenText.enabled = false;
+        var footPad = footer.AddComponent<HorizontalLayoutGroup>();
+        footPad.padding = new RectOffset(20, 20, 0, 0);
+        footPad.childAlignment = TextAnchor.MiddleCenter;
+        footPad.childControlWidth = true;
+        footPad.childForceExpandWidth = true;
+
+        string a = ColorUtility.ToHtmlStringRGB(Brass);
+        var hint = Text(footer.transform,
+            $"<color=#{a}>[Šipky]</color> výběr  ·  <color=#{a}>[Enter]</color> do ruky  ·  <color=#{a}>[I]</color> zavřít  ·  <color=#B09878>ceny = odhad ve stánku</color>",
+            18, Muted, FontStyles.Normal, TextAlignmentOptions.Center);
+        hint.textWrappingMode = TextWrappingModes.NoWrap;
+        hint.overflowMode = TextOverflowModes.Ellipsis;
+    }
+
+    private void BuildStraps()
+    {
+        MakeStrap(true);
+        MakeStrap(false);
+        MakeDRing(true);
+        MakeDRing(false);
+    }
+
+    private void MakeStrap(bool left)
+    {
+        var strap = NewUI(left ? "StrapL" : "StrapR", panel.transform);
+        var rt = strap.GetComponent<RectTransform>();
+        rt.anchorMin = left ? new Vector2(0, 0.05f) : new Vector2(1, 0.05f);
+        rt.anchorMax = left ? new Vector2(0, 0.88f) : new Vector2(1, 0.88f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(18, 0);
+        rt.anchoredPosition = left ? new Vector2(14, 0) : new Vector2(-14, 0);
+
+        var img = strap.AddComponent<Image>();
+        img.sprite = roundedSprite;
+        img.type = Image.Type.Sliced;
+        img.color = LeatherLight;
+        img.raycastTarget = false;
+        strap.AddComponent<LayoutElement>().ignoreLayout = true;
+
+        var inner = NewUI("StrapInner", strap.transform);
+        var iRt = inner.GetComponent<RectTransform>();
+        Stretch(iRt);
+        iRt.offsetMin = new Vector2(5, 4);
+        iRt.offsetMax = new Vector2(-5, -4);
+        var iImg = inner.AddComponent<Image>();
+        iImg.sprite = roundedSprite;
+        iImg.type = Image.Type.Sliced;
+        iImg.color = new Color(0, 0, 0, 0.25f);
+        iImg.raycastTarget = false;
+    }
+
+    private void MakeDRing(bool left)
+    {
+        var ring = NewUI(left ? "DRingL" : "DRingR", panel.transform);
+        var rt = ring.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = left ? new Vector2(0, 0.92f) : new Vector2(1, 0.92f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(16, 16);
+        rt.anchoredPosition = left ? new Vector2(14, 0) : new Vector2(-14, 0);
+
+        var img = ring.AddComponent<Image>();
+        img.sprite = circleSprite;
+        img.color = Brass;
+        img.raycastTarget = false;
+        ring.AddComponent<LayoutElement>().ignoreLayout = true;
+    }
+
+    private void AddStitchLine(Transform parent, float yNorm)
+    {
+        var line = NewUI("Stitch", parent);
+        var rt = line.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.1f, yNorm);
+        rt.anchorMax = new Vector2(0.9f, yNorm);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(0, 2);
+        var img = line.AddComponent<Image>();
+        img.color = Stitch;
+        img.raycastTarget = false;
     }
 
     private Slot CreateSlot()
     {
         var s = new Slot();
-        s.go = NewUI("Slot", gridRt);
+        s.go = NewUI("Pocket", gridRt);
         s.rt = s.go.GetComponent<RectTransform>();
 
-        // rámeček (výběr) + pozadí
         s.border = s.go.AddComponent<Image>();
-        SetRounded(s.border, new Color(1, 1, 1, 0.06f));
+        SetRounded(s.border, new Color(1f, 0.85f, 0.6f, 0.15f));
+
         var bgGo = NewUI("Bg", s.go.transform);
         var bgRt = bgGo.GetComponent<RectTransform>();
         Stretch(bgRt);
         bgRt.offsetMin = new Vector2(3, 3);
         bgRt.offsetMax = new Vector2(-3, -3);
         s.bg = bgGo.AddComponent<Image>();
-        SetRounded(s.bg, slotColor);
+        SetRounded(s.bg, LeatherMid);
         s.bg.raycastTarget = false;
 
-        // ikona
+        var lip = NewUI("Lip", bgGo.transform);
+        var lipRt = lip.GetComponent<RectTransform>();
+        lipRt.anchorMin = new Vector2(0, 1);
+        lipRt.anchorMax = new Vector2(1, 1);
+        lipRt.pivot = new Vector2(0.5f, 1);
+        lipRt.sizeDelta = new Vector2(0, 14);
+        lipRt.anchoredPosition = Vector2.zero;
+        var lipImg = lip.AddComponent<Image>();
+        SetRounded(lipImg, LeatherLight);
+        lipImg.raycastTarget = false;
+
+        var inner = NewUI("Inner", bgGo.transform);
+        var innerRt = inner.GetComponent<RectTransform>();
+        Stretch(innerRt);
+        innerRt.offsetMin = new Vector2(5, 5);
+        innerRt.offsetMax = new Vector2(-5, -16);
+        var innerImg = inner.AddComponent<Image>();
+        SetRounded(innerImg, PocketInner);
+        innerImg.raycastTarget = false;
+
         var iconGo = NewUI("Icon", bgGo.transform);
         var irt = iconGo.GetComponent<RectTransform>();
         irt.anchorMin = irt.anchorMax = new Vector2(0.5f, 1f);
         irt.pivot = new Vector2(0.5f, 1f);
-        irt.sizeDelta = new Vector2(80, 80);
-        irt.anchoredPosition = new Vector2(0, -12);
+        irt.sizeDelta = new Vector2(72, 72);
+        irt.anchoredPosition = new Vector2(0, -22);
         s.icon = iconGo.AddComponent<Image>();
         s.icon.raycastTarget = false;
-        s.letter = Text(iconGo.transform, "", 44, new Color32(0x1B, 0x1D, 0x2A, 255), FontStyles.Bold, TextAlignmentOptions.Center);
+        s.letter = Text(iconGo.transform, "", 40, LeatherDark, FontStyles.Bold, TextAlignmentOptions.Center);
         Stretch(s.letter.rectTransform);
 
-        // počet kusů (vpravo nahoře)
-        s.count = Text(bgGo.transform, "", 24, textColor, FontStyles.Bold, TextAlignmentOptions.TopRight);
+        s.count = Text(bgGo.transform, "", 20, Brass, FontStyles.Bold, TextAlignmentOptions.TopRight);
         var crt = s.count.rectTransform;
         crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(1, 1);
-        crt.sizeDelta = new Vector2(70, 30);
-        crt.anchoredPosition = new Vector2(-8, -6);
+        crt.sizeDelta = new Vector2(56, 26);
+        crt.anchoredPosition = new Vector2(-6, -4);
         s.count.textWrappingMode = TextWrappingModes.NoWrap;
 
-        // název
-        s.name = Text(bgGo.transform, "", 19, textColor, FontStyles.Bold, TextAlignmentOptions.Center);
+        s.name = Text(bgGo.transform, "", 17, Cream, FontStyles.Bold, TextAlignmentOptions.Center);
         var nrt = s.name.rectTransform;
-        nrt.anchorMin = new Vector2(0, 1); nrt.anchorMax = new Vector2(1, 1); nrt.pivot = new Vector2(0.5f, 1);
-        nrt.offsetMin = new Vector2(6, -126); nrt.offsetMax = new Vector2(-6, -98);
+        nrt.anchorMin = new Vector2(0, 1);
+        nrt.anchorMax = new Vector2(1, 1);
+        nrt.pivot = new Vector2(0.5f, 1);
+        nrt.offsetMin = new Vector2(6, -112);
+        nrt.offsetMax = new Vector2(-6, -90);
         s.name.textWrappingMode = TextWrappingModes.NoWrap;
         s.name.overflowMode = TextOverflowModes.Ellipsis;
 
-        // předpokládaná prodejní cena
-        s.price = Text(bgGo.transform, "", 20, priceColor, FontStyles.Bold, TextAlignmentOptions.Center);
+        s.price = Text(bgGo.transform, "", 16, PriceGreen, FontStyles.Bold, TextAlignmentOptions.Center);
         var prt = s.price.rectTransform;
-        prt.anchorMin = new Vector2(0, 0); prt.anchorMax = new Vector2(1, 0); prt.pivot = new Vector2(0.5f, 0);
-        prt.offsetMin = new Vector2(4, 8); prt.offsetMax = new Vector2(-4, 58);
+        prt.anchorMin = new Vector2(0, 0);
+        prt.anchorMax = new Vector2(1, 0);
+        prt.pivot = new Vector2(0.5f, 0);
+        prt.offsetMin = new Vector2(5, 8);
+        prt.offsetMax = new Vector2(-5, 46);
+        s.price.lineSpacing = -16f;
 
-        // klik = vybrat
         var btn = s.go.AddComponent<Button>();
         btn.targetGraphic = s.border;
-        var nav = btn.navigation; nav.mode = Navigation.Mode.None; btn.navigation = nav;
+        var nav = btn.navigation;
+        nav.mode = Navigation.Mode.None;
+        btn.navigation = nav;
         btn.onClick.AddListener(() =>
         {
-            if (InventoryManager.Instance != null && s.item != null) InventoryManager.Instance.SelectItem(s.item);
-            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+            if (InventoryManager.Instance != null && s.item != null)
+                InventoryManager.Instance.SelectItem(s.item);
+            if (EventSystem.current != null)
+                EventSystem.current.SetSelectedGameObject(null);
         });
         return s;
+    }
+
+    // ============================================================ HELPERS
+
+    private void SetRounded(Image img, Color color)
+    {
+        img.sprite = roundedSprite;
+        img.type = Image.Type.Sliced;
+        img.color = color;
     }
 
     private Canvas CreateCanvas()
@@ -407,17 +686,6 @@ public class BackpackUI : MonoBehaviour
 #else
         go.AddComponent<StandaloneInputModule>();
 #endif
-    }
-
-    // ------------------------------------------------------------------
-    // Pomocné funkce
-    // ------------------------------------------------------------------
-
-    private void SetRounded(Image img, Color color)
-    {
-        img.sprite = roundedSprite;
-        img.type = Image.Type.Sliced;
-        img.color = color;
     }
 
     private static TextMeshProUGUI Text(Transform parent, string txt, float size, Color color,
@@ -450,11 +718,35 @@ public class BackpackUI : MonoBehaviour
         rt.offsetMax = Vector2.zero;
     }
 
-    /// <summary>Záložní ikonka sušenky (hnědé kolečko s čokoládovými kousky).</summary>
+    private static Sprite CreateCircleSprite(int size)
+    {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        float r = size * 0.5f;
+        var pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(r, r));
+                float a = Mathf.Clamp01(r - d + 0.5f);
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255));
+            }
+        tex.SetPixels32(pixels);
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+    }
+
     private static Sprite CreateCookieSprite(int size)
     {
         var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        Vector2[] chips = { new Vector2(0.35f, 0.62f), new Vector2(0.62f, 0.68f), new Vector2(0.55f, 0.4f), new Vector2(0.3f, 0.35f), new Vector2(0.72f, 0.45f) };
+        Vector2[] chips =
+        {
+            new Vector2(0.35f, 0.62f), new Vector2(0.62f, 0.68f),
+            new Vector2(0.55f, 0.4f), new Vector2(0.3f, 0.35f), new Vector2(0.72f, 0.45f)
+        };
         for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
             {
@@ -471,7 +763,6 @@ public class BackpackUI : MonoBehaviour
         return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
     }
 
-    /// <summary>Vygeneruje zaoblený 9-slice sprite (funguje i v buildu).</summary>
     private static Sprite CreateRoundedSprite(int size, int radius)
     {
         var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)

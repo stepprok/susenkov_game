@@ -46,6 +46,10 @@ public class SaveData
     // sušenky ve světě (rozmetané i spadnuté)
     public bool hasCookies;           // false = starý save bez sušenek, při načtení se sušenky nemění
     public List<CookieSave> cookies = new List<CookieSave>();
+
+    // questy
+    public bool hasQuests;            // false = starý save bez questů
+    public List<QuestManager.QuestProgress> quests = new List<QuestManager.QuestProgress>();
 }
 
 public class SaveManager : MonoBehaviour
@@ -265,6 +269,12 @@ public class SaveManager : MonoBehaviour
 
         Section("sušenky", () => CookieWorldSaver.Capture(d));
 
+        Section("questy", () =>
+        {
+            if (QuestManager.Instance != null)
+                QuestManager.Instance.CaptureTo(d);
+        });
+
         WriteFile(d);
     }
 
@@ -377,6 +387,12 @@ public class SaveManager : MonoBehaviour
         });
 
         Section("sušenky", () => CookieWorldSaver.Restore(d, cookiePrefab));
+
+        Section("questy", () =>
+        {
+            if (QuestManager.Instance != null)
+                QuestManager.Instance.RestoreFrom(d);
+        });
 
         Log("Hra načtena (uloženo " + d.savedAt + ", profil " + d.profileName + ")");
         return true;

@@ -26,13 +26,13 @@ public class PauseMenuUI : MonoBehaviour
 
     public static bool IsPaused { get; private set; }
 
-    private GameObject overlay;
+    private GameObject overlay, card;
     private Sprite rounded;
     private readonly List<Image> rowImages = new List<Image>();
     private readonly List<TextMeshProUGUI> rowTexts = new List<TextMeshProUGUI>();
     private readonly List<System.Action> actions = new List<System.Action>();
     private int selected;
-    private bool menuWasOpenLastFrame;
+    private bool menuWasOpenLastFrame, settingsWasOpenLastFrame;
     private float prevTimeScale = 1f;
     private CursorLockMode prevLock;
     private bool prevVisible;
@@ -67,7 +67,6 @@ public class PauseMenuUI : MonoBehaviour
         var player = GameObject.FindGameObjectWithTag("Player");
         if (player == null) return;
 
-        // stejný spawn jako při utonutí v řece (pokud je ve scéně RiverDeath)
         var river = FindFirstObjectByType<RiverDeath>();
         if (river != null) river.Respawn(player.transform);
         else if (hasPlayerStart)
@@ -89,6 +88,7 @@ public class PauseMenuUI : MonoBehaviour
 
     private bool AnyOtherMenuOpen()
     {
+        if (SettingsManager.IsOpen) return true;
         if (TraderUI.IsOpen) return true;
         if (HelpScreenUI.IsOpen) return true;
         if (BusStopManager.Instance != null && BusStopManager.Instance.IsMenuOpen) return true;
@@ -122,9 +122,25 @@ public class PauseMenuUI : MonoBehaviour
         if (!IsPaused)
         {
             bool menuOpen = AnyOtherMenuOpen();
-            // Esc, který právě zavřel jiné menu, nesmí otevřít pauzu
             if (esc && !menuOpen && !menuWasOpenLastFrame) Open();
             menuWasOpenLastFrame = menuOpen;
+            return;
+        }
+
+        // Když se zavře SettingsManager, vrať kartu pauzy a zablokuj stejný Esc/zpět
+        if (SettingsManager.IsOpen)
+        {
+            settingsWasOpenLastFrame = true;
+            return;
+        }
+
+        if (settingsWasOpenLastFrame)
+        {
+            settingsWasOpenLastFrame = false;
+            card.SetActive(true);
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            Select(selected);
             return;
         }
 
@@ -137,6 +153,8 @@ public class PauseMenuUI : MonoBehaviour
     private void Open()
     {
         IsPaused = true;
+        settingsWasOpenLastFrame = false;
+        card.SetActive(true);
         prevTimeScale = Time.timeScale;
         Time.timeScale = 0f;
         prevLock = Cursor.lockState;
@@ -150,11 +168,25 @@ public class PauseMenuUI : MonoBehaviour
     private void Close()
     {
         IsPaused = false;
+        card.SetActive(true);
         Time.timeScale = prevTimeScale <= 0f ? 1f : prevTimeScale;
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
         overlay.SetActive(false);
-        menuWasOpenLastFrame = true; // ať Esc hned neotevře pauzu znovu
+        menuWasOpenLastFrame = true;
+    }
+
+    private void OpenSettings()
+    {
+        var sm = SettingsManager.Instance;
+        if (sm == null) sm = FindFirstObjectByType<SettingsManager>();
+        if (sm == null)
+        {
+            var go = new GameObject("SettingsManager");
+            sm = go.AddComponent<SettingsManager>();
+        }
+        card.SetActive(false);
+        sm.Open();
     }
 
     private void SaveGame()
@@ -186,14 +218,13 @@ public class PauseMenuUI : MonoBehaviour
         else LoadingScreen.Load(0);
     }
 
-
     private void QuitGame()
     {
         if (SaveManager.Instance != null) SaveManager.Instance.Save();
 
         Time.timeScale = 1f;
 #if UNITY_EDITOR
-    UnityEditor.EditorApplication.isPlaying = false;
+        UnityEditor.EditorApplication.isPlaying = false;
 #else
         Application.Quit();
 #endif
@@ -232,37 +263,38 @@ public class PauseMenuUI : MonoBehaviour
 
         BuildRespawnButton(overlay.transform);
 
-        var card = NewUI("Card", overlay.transform);
+        card = NewUI("Card", overlay.transform);
         var crt = card.GetComponent<RectTransform>();
         crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(0.5f, 0.5f);
-        crt.sizeDelta = new Vector2(640, 650);
+        crt.sizeDelta = new Vector2(660, 740);
         var cimg = card.AddComponent<Image>();
         cimg.sprite = rounded; cimg.type = Image.Type.Sliced; cimg.color = cardColor;
 
         var vlg = card.AddComponent<VerticalLayoutGroup>();
-        vlg.padding = new RectOffset(40, 40, 36, 28);
-        vlg.spacing = 18;
+        vlg.padding = new RectOffset(42, 42, 34, 28);
+        vlg.spacing = 16;
         vlg.childControlWidth = true;
         vlg.childControlHeight = true;
         vlg.childForceExpandWidth = true;
         vlg.childForceExpandHeight = false;
 
-        var title = Text(card.transform, "PAUZA", 54, accentColor, FontStyles.Bold, TextAlignmentOptions.Center);
+        var title = Text(card.transform, "PAUZA", 52, accentColor, FontStyles.Bold, TextAlignmentOptions.Center);
         title.characterSpacing = 10;
-        title.gameObject.AddComponent<LayoutElement>().preferredHeight = 76;
+        title.gameObject.AddComponent<LayoutElement>().preferredHeight = 70;
 
         var line = NewUI("Line", card.transform);
         line.AddComponent<Image>().color = accentColor;
         line.AddComponent<LayoutElement>().preferredHeight = 3;
 
         AddRow(card.transform, "Pokračovat", Close);
-AddRow(card.transform, "Uložit hru", SaveGame);
-AddRow(card.transform, "Hlavní menu", GoToMainMenu);
-AddRow(card.transform, "Ukončit hru", QuitGame);
+        AddRow(card.transform, "Uložit hru", SaveGame);
+        AddRow(card.transform, "Nastavení", OpenSettings);
+        AddRow(card.transform, "Hlavní menu", GoToMainMenu);
+        AddRow(card.transform, "Ukončit hru", QuitGame);
 
         var hint = Text(card.transform,
-            $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[W/S]</color> výběr   " +
-            $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[Enter]</color> potvrdit   " +
+            $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[W/S]</color> výběr    " +
+            $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[Enter]</color> potvrdit    " +
             $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[Esc]</color> zpět",
             22, mutedColor, FontStyles.Normal, TextAlignmentOptions.Center);
         hint.gameObject.AddComponent<LayoutElement>().preferredHeight = 34;
@@ -273,22 +305,30 @@ AddRow(card.transform, "Ukončit hru", QuitGame);
         var go = NewUI("RespawnButton", parent);
         var rt = go.GetComponent<RectTransform>();
         rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 1f); // pravý horní roh
-        rt.sizeDelta = new Vector2(240, 70);
-        rt.anchoredPosition = new Vector2(-30f, -30f);
+        rt.sizeDelta = new Vector2(190, 52);
+        rt.anchoredPosition = new Vector2(-28f, -28f);
+
+        var outline = go.AddComponent<Outline>();
+        outline.effectColor = new Color(1f, 1f, 1f, 0.14f);
+        outline.effectDistance = new Vector2(1f, -1f);
+
         var img = go.AddComponent<Image>();
-        img.sprite = rounded; img.type = Image.Type.Sliced; img.color = accentColor;
+        img.sprite = rounded;
+        img.type = Image.Type.Sliced;
+        img.color = new Color32(0x24, 0x27, 0x3A, 185);
 
         var btn = go.AddComponent<Button>();
         btn.targetGraphic = img;
         var nav = btn.navigation; nav.mode = Navigation.Mode.None; btn.navigation = nav;
         var cb = btn.colors;
-        cb.highlightedColor = new Color(0.88f, 0.88f, 0.88f, 1f);
-        cb.pressedColor = new Color(0.72f, 0.72f, 0.72f, 1f);
+        cb.normalColor = new Color(1f, 1f, 1f, 0.85f);
+        cb.highlightedColor = new Color(1f, 1f, 1f, 1f);
+        cb.pressedColor = new Color(0.75f, 0.75f, 0.75f, 0.9f);
         btn.colors = cb;
         btn.onClick.AddListener(RespawnPlayer);
 
-        var t = Text(go.transform, "RESPAWN", 30, darkText, FontStyles.Bold, TextAlignmentOptions.Center);
-        t.characterSpacing = 4;
+        var t = Text(go.transform, "RESPAWN", 21, mutedColor, FontStyles.Bold, TextAlignmentOptions.Center);
+        t.characterSpacing = 3;
         Stretch(t.rectTransform);
     }
 
@@ -298,7 +338,7 @@ AddRow(card.transform, "Ukončit hru", QuitGame);
         var row = NewUI("Row", parent);
         var img = row.AddComponent<Image>();
         img.sprite = rounded; img.type = Image.Type.Sliced; img.color = rowColor;
-        row.AddComponent<LayoutElement>().preferredHeight = 84;
+        row.AddComponent<LayoutElement>().preferredHeight = 80;
 
         var btn = row.AddComponent<Button>();
         btn.targetGraphic = img;
@@ -310,7 +350,7 @@ AddRow(card.transform, "Ukončit hru", QuitGame);
         e.callback.AddListener(_ => Select(index));
         et.triggers.Add(e);
 
-        var t = Text(row.transform, label, 34, textColor, FontStyles.Bold, TextAlignmentOptions.Center);
+        var t = Text(row.transform, label, 32, textColor, FontStyles.Bold, TextAlignmentOptions.Center);
         Stretch(t.rectTransform);
 
         rowImages.Add(img);

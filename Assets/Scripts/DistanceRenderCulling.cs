@@ -137,8 +137,9 @@ public class DistanceRenderCulling : MonoBehaviour
             if (r == null)
                 continue;
 
+            // transform.position je levnější než bounds.center (bounds se přepočítává)
             r.enabled = originalEnabled[i] &&
-                (r.bounds.center - pos).sqrMagnitude <= sqrDistance;
+                (r.transform.position - pos).sqrMagnitude <= sqrDistance;
         }
     }
 
@@ -164,7 +165,7 @@ public class DistanceRenderCulling : MonoBehaviour
             if (r != null)
             {
                 bool shouldRender = originalEnabled[currentIndex] &&
-                    (r.bounds.center - pos).sqrMagnitude <= sqrDistance;
+                    (r.transform.position - pos).sqrMagnitude <= sqrDistance;
 
                 if (r.enabled != shouldRender)
                     r.enabled = shouldRender;

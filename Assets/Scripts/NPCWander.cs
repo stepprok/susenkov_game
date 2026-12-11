@@ -23,6 +23,9 @@ public class SimpleNPCWalker : MonoBehaviour
     private Animator anim;
     private bool animParamExists;
     private int animParamHash;
+    private float nextGroundCheck;
+    private float cachedGroundY;
+    private bool hasCachedGround;
 
     void Start()
     {
@@ -50,9 +53,10 @@ public class SimpleNPCWalker : MonoBehaviour
         Vector3 flatDir = target - transform.position;
         flatDir.y = 0f;
 
-        if (flatDir.magnitude < 0.6f)
+        if (flatDir.sqrMagnitude < 0.36f)
         {
             waitTimer = Random.Range(minWait, maxWait);
+            hasCachedGround = false;
             PickTarget();
             return;
         }
@@ -67,7 +71,16 @@ public class SimpleNPCWalker : MonoBehaviour
         move.Normalize();
         Vector3 next = transform.position + move * speed * Time.deltaTime;
 
-        if (TryGround(next, out float groundY) &&
+        // raycast na zem jen ~10×/s místo každý frame (× počet NPC)
+        float groundY;
+        if (Time.time >= nextGroundCheck || !hasCachedGround)
+        {
+            nextGroundCheck = Time.time + 0.1f;
+            hasCachedGround = TryGround(next, out cachedGroundY);
+        }
+        groundY = cachedGroundY;
+
+        if (hasCachedGround &&
             Mathf.Abs(groundY - transform.position.y) < maxStepHeight)
         {
             next.y = groundY + groundOffset;
@@ -82,6 +95,7 @@ public class SimpleNPCWalker : MonoBehaviour
             if (stuckTimer > 0.3f)
             {
                 stuckTimer = 0f;
+                hasCachedGround = false;
                 PickTarget();
             }
         }

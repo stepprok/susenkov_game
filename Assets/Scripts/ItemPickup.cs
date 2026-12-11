@@ -20,16 +20,21 @@ public class ItemPickup : MonoBehaviour
     private static float lastSoundTime;
     private static readonly List<ItemPickup> all = new List<ItemPickup>();
     public static IReadOnlyList<ItemPickup> All => all;
+    /// <summary>Zvýší se při přidání/odebrání položky – levnější než skládat stringy v UI.</summary>
+    public static int ListVersion { get; private set; }
 
     private bool collected;
+    /// <summary>Cache Rigidbody – ať vysavač nemusí GetComponent každý frame.</summary>
+    public Rigidbody CachedRb { get; private set; }
 
     private void Awake()
     {
+        CachedRb = GetComponent<Rigidbody>();
         EnsureCollider();
     }
 
-    private void OnEnable() { all.Add(this); }
-    private void OnDisable() { all.Remove(this); }
+    private void OnEnable() { all.Add(this); ListVersion++; }
+    private void OnDisable() { all.Remove(this); ListVersion++; }
 
     private void Start()
     {
@@ -179,22 +184,53 @@ public class ItemPickupClickHandler : MonoBehaviour
             ray = cam.ScreenPointToRay(Mouse.current.position.ReadValue());
         }
 
-        // všechny vrstvy (včetně Ignore Raycast) + triggery
-        RaycastHit[] hits = Physics.RaycastAll(ray, MaxRayDistance, ~0, QueryTriggerInteraction.Collide);
-        if (hits.Length == 0) return;
-        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+        // NonAlloc – bez GC alokace každý klik
+        int count = Physics.RaycastNonAlloc(ray, hitBuf, MaxRayDistance, ~0, QueryTriggerInteraction.Collide);
+        if (count <= 0) return;
 
-        foreach (RaycastHit hit in hits)
+        // najít nejbližší relevantní zásah bez Array.Sort (alokace compareru)
+        int best = -1;
+        float bestDist = float.MaxValue;
+        for (int i = 0; i < count; i++)
         {
+            if (hitBuf[i].distance < bestDist)
+            {
+                bestDist = hitBuf[i].distance;
+                best = i;
+            }
+        }
+        // projít od nejbližšího: jednoduchý selection sort jen pro prvních pár zásahů
+        for (int pass = 0; pass < count; pass++)
+        {
+            int idx = pass;
+            float d = hitBuf[pass].distance;
+            for (int j = pass + 1; j < count; j++)
+            {
+                if (hitBuf[j].distance < d)
+                {
+                    d = hitBuf[j].distance;
+                    idx = j;
+                }
+            }
+            if (idx != pass)
+            {
+                var tmp = hitBuf[pass];
+                hitBuf[pass] = hitBuf[idx];
+                hitBuf[idx] = tmp;
+            }
+
+            RaycastHit hit = hitBuf[pass];
             ItemPickup pickup = hit.collider.GetComponentInParent<ItemPickup>();
             if (pickup == null && hit.rigidbody != null)
                 pickup = hit.rigidbody.GetComponentInChildren<ItemPickup>(true);
 
             if (pickup != null) { pickup.Click(); return; }
 
-            if (hit.collider.isTrigger) continue;                      // cizí triggery nezakrývají sušenku
-            if (hit.collider.CompareTag("Player")) continue;           // vlastní postava taky ne
-            return;                                                    // pevná překážka před sušenkou
+            if (hit.collider.isTrigger) continue;
+            if (hit.collider.CompareTag("Player")) continue;
+            return;
         }
     }
+
+    private static readonly RaycastHit[] hitBuf = new RaycastHit[32];
 }

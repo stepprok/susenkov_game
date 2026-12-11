@@ -151,5 +151,6 @@ public class NPCTrader : MonoBehaviour
     {
         SFX.NakupProdej();
         Destroy(gameObject, 0.2f);
+        QuestManager.Instance?.NotifyTrade();
     }
 }

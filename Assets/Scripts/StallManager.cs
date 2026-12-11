@@ -97,10 +97,6 @@ public class StallManager : MonoBehaviour
 
     private bool InputReady => Time.unscaledTime - openTime > 0.35f;
 
-    // ------------------------------------------------------------------
-    // Životní cyklus
-    // ------------------------------------------------------------------
-
     private void Awake()
     {
         if (Instance == null) Instance = this;
@@ -133,10 +129,6 @@ public class StallManager : MonoBehaviour
         IsOpen = false;
     }
 
-    // ------------------------------------------------------------------
-    // Ceník
-    // ------------------------------------------------------------------
-
     public void RegisterItem(string itemName, int level, float customPrice = 0f)
     {
         priceList.Add(new StallItemPrice { itemName = itemName, level = Mathf.Max(1, level), customPrice = customPrice });
@@ -144,11 +136,7 @@ public class StallManager : MonoBehaviour
 
     private void InitializeDefaultPrices()
     {
-        // Měna (speciální cena, neškáluje se levelem)
         RegisterItem("Cookies", 1, 0.001f);
-
-        // Všechny věci a jejich třídy (1-8) jsou v ItemCatalog.cs.
-        // Třídy: 1-2 Běžné, 3-4 Neobvyklé, 5-6 Vzácné, 7-8 Legendární.
         foreach (var it in ItemCatalog.All) RegisterItem(it.name, it.tier);
     }
 
@@ -162,7 +150,6 @@ public class StallManager : MonoBehaviour
 
     public int PlayerLevel => LevelManager.Instance != null ? LevelManager.Instance.currentLevel : 1;
 
-    /// <summary>Násobek ceny podle levelu hráče (1, 1.5, 3, 5, 8...).</summary>
     public float LevelMultiplier()
     {
         if (!scaleWithPlayerLevel || playerLevelMultipliers == null || playerLevelMultipliers.Length == 0) return 1f;
@@ -172,7 +159,6 @@ public class StallManager : MonoBehaviour
                        : playerLevelMultipliers[n - 1] * Mathf.Pow(growthAfterLast, lv - n);
     }
 
-    /// <summary>Cena předmětu dané třídy při aktuálním levelu hráče.</summary>
     public float PriceForLevel(int tier)
     {
         tier = Mathf.Max(1, tier);
@@ -199,11 +185,9 @@ public class StallManager : MonoBehaviour
         for (int i = 0; i < priceList.Count; i++) normKeys[i] = Norm(priceList[i].itemName);
     }
 
-    /// <summary>Prodejní cena VČETNĚ akcií (to, co hráč opravdu dostane).</summary>
     public float GetItemPrice(string itemName, out int level)
         => GetBasePrice(itemName, out level) * StockMarket.Multiplier;
 
-    /// <summary>Cena bez akcií.</summary>
     public float GetBasePrice(string itemName, out int level)
     {
         string n = Norm(itemName);
@@ -224,10 +208,6 @@ public class StallManager : MonoBehaviour
 
     private static string Money(float v) => v < 0.1f ? v.ToString("F3") : v.ToString("F2");
 
-    // ------------------------------------------------------------------
-    // Veřejné API
-    // ------------------------------------------------------------------
-
     public void OpenStall()
     {
         if (IsOpen || closing) return;
@@ -238,7 +218,7 @@ public class StallManager : MonoBehaviour
         keyboardMode = false;
 
         Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = false; // místo něj je jeřábový hák
+        Cursor.visible = false;
 
         foreach (Transform ch in overlay.transform)
             if (ch.name == "Chip") Destroy(ch.gameObject);
@@ -277,10 +257,6 @@ public class StallManager : MonoBehaviour
         StartCoroutine(CloseSequence());
     }
 
-    // ------------------------------------------------------------------
-    // Prodej
-    // ------------------------------------------------------------------
-
     private void Sell(bool all)
     {
         if (closing) return;
@@ -314,12 +290,9 @@ public class StallManager : MonoBehaviour
         int slot = selected - scroll;
         if (slot >= 0 && slot < rows.Count) StartCoroutine(PunchRow(rows[slot]));
 
+    QuestManager.Instance?.NotifySell();
         RefreshAll(e.name);
     }
-
-    // ------------------------------------------------------------------
-    // Data -> UI
-    // ------------------------------------------------------------------
 
     private void BuildEntries()
     {
@@ -383,7 +356,7 @@ public class StallManager : MonoBehaviour
         bool empty = entries.Count == 0;
         emptyText.gameObject.SetActive(empty);
         countText.text = empty ? "Batoh je prázdný"
-            : $"Položky: {selected + 1} / {entries.Count}      (kolečko myši = rolování)";
+            : $"Položky: {selected + 1} / {entries.Count}       (kolečko myši = rolování)";
 
         for (int i = 0; i < rows.Count; i++)
         {
@@ -432,7 +405,7 @@ public class StallManager : MonoBehaviour
         detailLevel.color = lc;
         detailPrice.text = Money(e.price) + " $";
         float basePrice = GetBasePrice(e.name, out _);
-        detailOwned.text = $"Základ {Money(basePrice)} $ × akcie ×{StockMarket.Multiplier:0.0}   •   V batohu: ×{e.count}";
+        detailOwned.text = $"Základ {Money(basePrice)} $ × akcie ×{StockMarket.Multiplier:0.0}    •    V batohu: ×{e.count}";
 
         for (int i = 0; i < pips.Length; i++)
             pips[i].color = i < e.level ? lc : new Color(1, 1, 1, 0.12f);
@@ -448,10 +421,6 @@ public class StallManager : MonoBehaviour
         messageTimer = 1.8f;
     }
 
-    // ------------------------------------------------------------------
-    // Každý snímek
-    // ------------------------------------------------------------------
-
     private void Update()
     {
         if (overlay == null || !overlay.activeSelf) return;
@@ -461,7 +430,6 @@ public class StallManager : MonoBehaviour
 
         if (IsOpen && !closing) HandleInput();
 
-        // řádky
         for (int i = 0; i < rows.Count; i++)
         {
             var r = rows[i];
@@ -474,7 +442,6 @@ public class StallManager : MonoBehaviour
             r.visual.anchoredPosition = new Vector2(r.entranceX + r.shakeX + 10f * r.sel, 0f);
         }
 
-        // peníze
         var inv = InventoryManager.Instance;
         float money = inv != null ? inv.money : 0f;
         shownMoney = Mathf.Lerp(shownMoney, money, 1f - Mathf.Exp(-6f * dt));
@@ -486,7 +453,6 @@ public class StallManager : MonoBehaviour
             walletText.text = Money(shownMoney) + " $";
         }
 
-        // hláška
         if (messageTimer > 0f)
         {
             messageTimer -= dt;
@@ -494,7 +460,6 @@ public class StallManager : MonoBehaviour
             messageText.color = mc;
         }
 
-        // tlačítka
         bool can = entries.Count > 0;
         sellImg.color = Color.Lerp(sellImg.color, can ? accentColor : disabledColor, k);
         sellAllImg.color = Color.Lerp(sellAllImg.color, can ? rustColor : disabledColor, k);
@@ -531,10 +496,6 @@ public class StallManager : MonoBehaviour
             else if (wheel < -0.1f) SetSelected(Mathf.Min(entries.Count - 1, selected + 1));
         }
     }
-
-    // ------------------------------------------------------------------
-    // Jeřábový kurzor
-    // ------------------------------------------------------------------
 
     private Vector2 CursorTarget(out bool atRow)
     {
@@ -576,7 +537,6 @@ public class StallManager : MonoBehaviour
         cursorPos = keyboardMode ? Vector2.Lerp(cursorPos, target, 1f - Mathf.Exp(-16f * dt)) : target;
         cursorRoot.anchoredPosition = cursorPos;
 
-        // houpání háku (tlumená pružina)
         Vector2 vel = (cursorPos - prevCursorPos) / Mathf.Max(dt, 0.0001f);
         prevCursorPos = cursorPos;
         float targetAngle = Mathf.Clamp(-vel.x * 0.012f, -28f, 28f) + Mathf.Sin(Time.unscaledTime * 1.7f) * 2f;
@@ -584,7 +544,6 @@ public class StallManager : MonoBehaviour
         hookAngle += hookVel * dt;
         hookRt.localRotation = Quaternion.Euler(0f, 0f, hookAngle);
 
-        // stav háku: sevřený při najetí / kliknutí
         bool anyHover = (sellFlag != null && sellFlag.hovered) || (sellAllFlag != null && sellAllFlag.hovered);
         foreach (var r in rows) if (r.hovered && r.gameObject.activeSelf) anyHover = true;
         bool grab = anyHover || (mouse != null && mouse.leftButton.isPressed)
@@ -594,7 +553,6 @@ public class StallManager : MonoBehaviour
         hookScale = Mathf.Lerp(hookScale, grab ? 1.12f : 1f, 1f - Mathf.Exp(-16f * dt));
         hookRt.localScale = Vector3.one * hookScale;
 
-        // lano od horní hrany obrazovky k háku
         float topY = canvasRt.rect.height * 0.5f;
         float pivotY = HookPivotY();
         cableRt.sizeDelta = new Vector2(6f, Mathf.Max(10f, topY - cursorPos.y - pivotY + 30f));
@@ -635,10 +593,6 @@ public class StallManager : MonoBehaviour
         }));
         if (go != null) Destroy(go);
     }
-
-    // ------------------------------------------------------------------
-    // Animace
-    // ------------------------------------------------------------------
 
     private IEnumerator RowIn(StallRow r, float delay)
     {
@@ -726,7 +680,6 @@ public class StallManager : MonoBehaviour
         canvasGo.AddComponent<GraphicRaycaster>();
         canvasRt = canvasGo.GetComponent<RectTransform>();
 
-        // zatemnění (klik mimo okno = zavřít)
         overlay = NewUI("StallOverlay", canvasGo.transform);
         Stretch(overlay.GetComponent<RectTransform>());
         var dim = overlay.AddComponent<Image>();
@@ -738,11 +691,10 @@ public class StallManager : MonoBehaviour
         var dn = dimBtn.navigation; dn.mode = Navigation.Mode.None; dimBtn.navigation = dn;
         dimBtn.onClick.AddListener(() => { if (InputReady) CloseStall(); });
 
-        // okno
         var win = NewUI("Window", overlay.transform);
         windowRt = win.GetComponent<RectTransform>();
         windowRt.anchorMin = windowRt.anchorMax = windowRt.pivot = new Vector2(0.5f, 0.5f);
-        windowRt.sizeDelta = new Vector2(1180, 770);
+        windowRt.sizeDelta = new Vector2(1440, 860);
         windowGroup = win.AddComponent<CanvasGroup>();
 
         var frame = NewUI("Frame", win.transform);
@@ -765,15 +717,15 @@ public class StallManager : MonoBehaviour
 
         var main = NewUI("Main", body.transform);
         main.AddComponent<LayoutElement>().flexibleHeight = 1;
-        HLG(main, 26, new RectOffset(32, 32, 20, 14), TextAnchor.UpperLeft, true);
+        HLG(main, 36, new RectOffset(40, 40, 26, 18), TextAnchor.UpperLeft, true);
         BuildListColumn(main.transform);
         BuildDetailColumn(main.transform);
 
         string a = ColorUtility.ToHtmlStringRGB(accentColor);
         var hint = Text(body.transform,
-            $"<color=#{a}>[↑ ↓ / kolečko]</color> výběr    <color=#{a}>[Enter / klik]</color> prodat 1    <color=#{a}>[Shift+Enter]</color> prodat vše    <color=#{a}>[Esc / E]</color> zavřít",
+            $"<color=#{a}>[↑ ↓ / kolečko]</color> výběr     <color=#{a}>[Enter / klik]</color> prodat 1     <color=#{a}>[Shift+Enter]</color> prodat vše     <color=#{a}>[Esc / E]</color> zavřít",
             22, mutedColor, FontStyles.Normal, TextAlignmentOptions.Center);
-        hint.gameObject.AddComponent<LayoutElement>().preferredHeight = 40;
+        hint.gameObject.AddComponent<LayoutElement>().preferredHeight = 44;
 
         BuildStripe(body.transform, 12);
 
@@ -793,25 +745,25 @@ public class StallManager : MonoBehaviour
     private void BuildHeader(Transform parent)
     {
         var header = NewUI("Header", parent);
-        header.AddComponent<LayoutElement>().preferredHeight = 128;
-        HLG(header, 24, new RectOffset(40, 40, 14, 10), TextAnchor.MiddleLeft);
+        header.AddComponent<LayoutElement>().preferredHeight = 136;
+        HLG(header, 28, new RectOffset(44, 44, 16, 12), TextAnchor.MiddleLeft);
 
         var tcol = NewUI("Title", header.transform);
         tcol.AddComponent<LayoutElement>().flexibleWidth = 1;
-        VLG(tcol, 2, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleLeft, true);
-        var title = Text(tcol.transform, "METALŠROT", 68, accentColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
+        VLG(tcol, 4, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleLeft, true);
+        var title = Text(tcol.transform, "METALŠROT", 66, accentColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
         title.characterSpacing = 10;
         Text(tcol.transform, "VÝKUP KOVU, ŠROTU A NÁŘADÍ  |  nejlepší ceny ve městě", 24, mutedColor,
             FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
 
-        Icon(header.transform, craneSprite, 220, 110);
+        Icon(header.transform, craneSprite, 230, 112);
 
         var wal = NewUI("Wallet", header.transform);
         SetRounded(wal.AddComponent<Image>(), panelColor);
         var wle = wal.AddComponent<LayoutElement>();
-        wle.preferredWidth = wle.minWidth = 270;
-        wle.preferredHeight = wle.minHeight = 92;
-        VLG(wal, 0, new RectOffset(18, 18, 10, 10), TextAnchor.MiddleCenter, true);
+        wle.preferredWidth = wle.minWidth = 300;
+        wle.preferredHeight = wle.minHeight = 98;
+        VLG(wal, 2, new RectOffset(20, 20, 12, 12), TextAnchor.MiddleCenter, true);
         var wl = Text(wal.transform, "TVOJE PENÍZE", 20, mutedColor, FontStyles.Bold, TextAlignmentOptions.Center);
         wl.characterSpacing = 4;
         walletText = Text(wal.transform, "0 $", 44, goodColor, FontStyles.Bold, TextAlignmentOptions.Center);
@@ -821,29 +773,29 @@ public class StallManager : MonoBehaviour
     {
         var left = NewUI("ListCol", parent);
         var lle = left.AddComponent<LayoutElement>();
-        lle.preferredWidth = lle.minWidth = 650;
+        lle.preferredWidth = lle.minWidth = 760;
         lle.flexibleWidth = 0;
-        VLG(left, 8, new RectOffset(0, 0, 0, 0), TextAnchor.UpperLeft, true);
+        VLG(left, 12, new RectOffset(0, 0, 0, 0), TextAnchor.UpperLeft, true);
 
         countText = Text(left.transform, "", 22, mutedColor, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
-        countText.gameObject.AddComponent<LayoutElement>().preferredHeight = 30;
+        countText.gameObject.AddComponent<LayoutElement>().preferredHeight = 32;
 
         var list = NewUI("Rows", left.transform);
         list.AddComponent<LayoutElement>().flexibleHeight = 1;
-        VLG(list, 8, new RectOffset(0, 0, 0, 0), TextAnchor.UpperLeft, true);
+        VLG(list, 12, new RectOffset(0, 0, 0, 0), TextAnchor.UpperLeft, true);
 
         for (int i = 0; i < VisibleRows; i++) rows.Add(CreateRow(i, list.transform));
 
         emptyText = Text(list.transform, "Nemáš nic na prodej.\nPřines mi nějaký šrot!", 30, mutedColor,
             FontStyles.Italic, TextAlignmentOptions.Center);
-        emptyText.gameObject.AddComponent<LayoutElement>().preferredHeight = 200;
+        emptyText.gameObject.AddComponent<LayoutElement>().preferredHeight = 220;
     }
 
     private StallRow CreateRow(int slot, Transform parent)
     {
         var root = NewUI("Row", parent);
         var le = root.AddComponent<LayoutElement>();
-        le.preferredHeight = le.minHeight = 68;
+        le.preferredHeight = le.minHeight = 76;
 
         var visual = NewUI("Visual", root.transform);
         var vrt = visual.GetComponent<RectTransform>();
@@ -861,34 +813,32 @@ public class StallManager : MonoBehaviour
         frt.anchorMin = Vector2.zero; frt.anchorMax = Vector2.one;
         frt.offsetMin = new Vector2(3, 3); frt.offsetMax = new Vector2(-3, -3);
         SetRounded(face.AddComponent<Image>(), rowColor);
-        HLG(face, 14, new RectOffset(16, 18, 8, 8), TextAnchor.MiddleLeft);
+        HLG(face, 18, new RectOffset(20, 22, 10, 10), TextAnchor.MiddleLeft);
 
-        // odznak s levelem
         var badge = NewUI("Badge", face.transform);
         var bimg = badge.AddComponent<Image>();
         bimg.sprite = circle;
         bimg.raycastTarget = false;
         var ble = badge.AddComponent<LayoutElement>();
-        ble.preferredWidth = ble.minWidth = 46;
-        ble.preferredHeight = ble.minHeight = 46;
+        ble.preferredWidth = ble.minWidth = 48;
+        ble.preferredHeight = ble.minHeight = 48;
         var num = Text(badge.transform, "1", 26, darkColor, FontStyles.Bold, TextAlignmentOptions.Center);
         Stretch(num.rectTransform);
 
-        // názvy
         var texts = NewUI("Texts", face.transform);
         texts.AddComponent<LayoutElement>().flexibleWidth = 1;
-        VLG(texts, 0, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleLeft, true);
+        VLG(texts, 2, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleLeft, true);
         var nameT = Text(texts.transform, "", 28, textColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
         nameT.overflowMode = TextOverflowModes.Ellipsis;
         var subT = Text(texts.transform, "", 20, mutedColor, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
 
         var cnt = Text(face.transform, "", 28, mutedColor, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
         var cle = cnt.gameObject.AddComponent<LayoutElement>();
-        cle.preferredWidth = cle.minWidth = 70;
+        cle.preferredWidth = cle.minWidth = 82;
 
         var price = Text(face.transform, "", 32, goodColor, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
         var ple = price.gameObject.AddComponent<LayoutElement>();
-        ple.preferredWidth = ple.minWidth = 140;
+        ple.preferredWidth = ple.minWidth = 165;
 
         var view = root.AddComponent<StallRow>();
         view.slot = slot;
@@ -923,20 +873,19 @@ public class StallManager : MonoBehaviour
         var right = NewUI("Detail", parent);
         right.AddComponent<LayoutElement>().flexibleWidth = 1;
         SetRounded(right.AddComponent<Image>(), panelColor);
-        VLG(right, 12, new RectOffset(28, 28, 22, 22), TextAnchor.UpperCenter, true);
+        VLG(right, 14, new RectOffset(32, 32, 24, 24), TextAnchor.UpperCenter, true);
 
         var lab = Text(right.transform, "VYBRANÁ POLOŽKA", 22, mutedColor, FontStyles.Bold, TextAlignmentOptions.Center);
         lab.characterSpacing = 6;
 
-        // ikona + název + level
         var top = NewUI("Top", right.transform);
-        top.AddComponent<LayoutElement>().preferredHeight = 110;
-        HLG(top, 18, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleLeft);
+        top.AddComponent<LayoutElement>().preferredHeight = 112;
+        HLG(top, 22, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleLeft);
 
         var iconBox = NewUI("Icon", top.transform);
         var ile = iconBox.AddComponent<LayoutElement>();
-        ile.preferredWidth = ile.minWidth = 100;
-        ile.preferredHeight = ile.minHeight = 100;
+        ile.preferredWidth = ile.minWidth = 104;
+        ile.preferredHeight = ile.minHeight = 104;
         detailIcon = iconBox.AddComponent<Image>();
         SetRounded(detailIcon, mutedColor);
         detailIcon.raycastTarget = false;
@@ -945,14 +894,14 @@ public class StallManager : MonoBehaviour
 
         var info = NewUI("Info", top.transform);
         info.AddComponent<LayoutElement>().flexibleWidth = 1;
-        VLG(info, 4, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleLeft, true);
+        VLG(info, 6, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleLeft, true);
         detailName = Text(info.transform, "", 32, textColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
         detailLevel = Text(info.transform, "", 22, mutedColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
         detailLevel.characterSpacing = 4;
 
         var pipRow = NewUI("Pips", info.transform);
-        pipRow.AddComponent<LayoutElement>().preferredHeight = 14;
-        HLG(pipRow, 5, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleLeft);
+        pipRow.AddComponent<LayoutElement>().preferredHeight = 16;
+        HLG(pipRow, 6, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleLeft);
         for (int i = 0; i < pips.Length; i++)
         {
             var p = NewUI("Pip", pipRow.transform);
@@ -960,8 +909,8 @@ public class StallManager : MonoBehaviour
             pi.sprite = white;
             pi.raycastTarget = false;
             var ple = p.AddComponent<LayoutElement>();
-            ple.preferredWidth = ple.minWidth = 26;
-            ple.preferredHeight = ple.minHeight = 10;
+            ple.preferredWidth = ple.minWidth = 28;
+            ple.preferredHeight = ple.minHeight = 11;
             pips[i] = pi;
         }
 
@@ -971,8 +920,8 @@ public class StallManager : MonoBehaviour
 
         var pl = Text(right.transform, "VÝKUPNÍ CENA", 20, mutedColor, FontStyles.Bold, TextAlignmentOptions.Center);
         pl.characterSpacing = 6;
-        detailPrice = Text(right.transform, "", 62, goodColor, FontStyles.Bold, TextAlignmentOptions.Center);
-        detailOwned = Text(right.transform, "", 24, mutedColor, FontStyles.Normal, TextAlignmentOptions.Center);
+        detailPrice = Text(right.transform, "", 60, goodColor, FontStyles.Bold, TextAlignmentOptions.Center);
+        detailOwned = Text(right.transform, "", 23, mutedColor, FontStyles.Normal, TextAlignmentOptions.Center);
 
         BuildStockPanel(right.transform);
 
@@ -980,7 +929,7 @@ public class StallManager : MonoBehaviour
         spacer.AddComponent<LayoutElement>().flexibleHeight = 1;
 
         messageText = Text(right.transform, "", 28, goodColor, FontStyles.Bold, TextAlignmentOptions.Center);
-        messageText.gameObject.AddComponent<LayoutElement>().preferredHeight = 34;
+        messageText.gameObject.AddComponent<LayoutElement>().preferredHeight = 36;
 
         var b1 = CreateButton(right.transform, "PRODAT ×1", accentColor, out sellImg, out sellRt, out sellLabel, () => Sell(false));
         sellFlag = b1.gameObject.AddComponent<StallHoverFlag>();
@@ -988,23 +937,22 @@ public class StallManager : MonoBehaviour
         sellAllFlag = b2.gameObject.AddComponent<StallHoverFlag>();
     }
 
-    // graf akcií: násobek prodejní ceny, mění se každou minutu (StockMarket)
     private void BuildStockPanel(Transform parent)
     {
         var box = NewUI("Stocks", parent);
         SetRounded(box.AddComponent<Image>(), darkColor);
-        VLG(box, 6, new RectOffset(16, 16, 10, 12), TextAnchor.UpperLeft, true);
+        VLG(box, 10, new RectOffset(20, 20, 14, 16), TextAnchor.UpperLeft, true);
 
         var head = NewUI("Head", box.transform);
-        head.AddComponent<LayoutElement>().preferredHeight = 32;
-        HLG(head, 10, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleLeft);
+        head.AddComponent<LayoutElement>().preferredHeight = 34;
+        HLG(head, 12, new RectOffset(0, 0, 0, 0), TextAnchor.MiddleLeft);
         stockText = Text(head.transform, "", 26, textColor, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
         stockText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
         stockTimerText = Text(head.transform, "", 20, mutedColor, FontStyles.Normal, TextAlignmentOptions.MidlineRight);
         stockTimerText.textWrappingMode = TextWrappingModes.NoWrap;
 
         var g = NewUI("Graph", box.transform);
-        g.AddComponent<LayoutElement>().preferredHeight = 110;
+        g.AddComponent<LayoutElement>().preferredHeight = 135;
         var graph = g.AddComponent<StockGraph>();
         graph.upColor = goodColor;
         graph.downColor = badColor;
@@ -1024,7 +972,7 @@ public class StallManager : MonoBehaviour
             if (!first && IsOpen)
             {
                 string keep = entries.Count > 0 ? entries[selected].name : null;
-                RefreshAll(keep); // nové ceny
+                RefreshAll(keep);
                 ShowMessage(m >= prev ? "Akcie rostou!" : "Akcie padají!", m >= prev ? goodColor : badColor);
             }
         }
@@ -1040,7 +988,7 @@ public class StallManager : MonoBehaviour
         img = go.AddComponent<Image>();
         SetRounded(img, color);
         var le = go.AddComponent<LayoutElement>();
-        le.preferredHeight = le.minHeight = 58;
+        le.preferredHeight = le.minHeight = 64;
 
         var btn = go.AddComponent<Button>();
         btn.targetGraphic = img;
@@ -1102,11 +1050,6 @@ public class StallManager : MonoBehaviour
         go.AddComponent<InputSystemUIInputModule>();
     }
 
-    // ------------------------------------------------------------------
-    // Pomocné funkce
-    // ------------------------------------------------------------------
-
-    /// <summary>"RoughKnife" -> "Rough Knife"</summary>
     private static string Pretty(string raw)
     {
         if (string.IsNullOrEmpty(raw)) return "?";
@@ -1195,10 +1138,6 @@ public class StallManager : MonoBehaviour
         rt.offsetMax = Vector2.zero;
     }
 
-    // ------------------------------------------------------------------
-    // Kreslené sprity (žádné externí obrázky)
-    // ------------------------------------------------------------------
-
     private static bool InCircle(float x, float y, float r) => x * x + y * y <= r * r;
 
     private static Color StripeShader(float u, float v)
@@ -1211,12 +1150,12 @@ public class StallManager : MonoBehaviour
     private static int HookPart(float x, float y, bool closed)
     {
         float de = Mathf.Sqrt((x + 0.1f) * (x + 0.1f) + (y - 0.78f) * (y - 0.78f));
-        if (de < 0.20f && de > 0.09f) return 1;                                   // oko
-        if (x > -0.2f && x < 0f && y > -0.1f && y < 0.70f) return 1;              // dřík
+        if (de < 0.20f && de > 0.09f) return 1;
+        if (x > -0.2f && x < 0f && y > -0.1f && y < 0.70f) return 1;
         float dc = Mathf.Sqrt((x - 0.3f) * (x - 0.3f) + (y + 0.1f) * (y + 0.1f));
-        if (dc < 0.5f && dc > 0.3f && y <= -0.1f) return 1;                       // oblouk
-        if (x > 0.6f && x < 0.8f && y > -0.1f && y < 0.14f) return 1;             // špička
-        if (closed && x >= 0f && x < 0.62f && y > 0.0f && y < 0.09f) return 2;    // pojistka
+        if (dc < 0.5f && dc > 0.3f && y <= -0.1f) return 1;
+        if (x > 0.6f && x < 0.8f && y > -0.1f && y < 0.14f) return 1;
+        if (closed && x >= 0f && x < 0.62f && y > 0.0f && y < 0.09f) return 2;
         return 0;
     }
 
@@ -1252,11 +1191,11 @@ public class StallManager : MonoBehaviour
         var yel = new Color(0.96f, 0.70f, 0.0f, 1f);
         var dark = new Color(0.35f, 0.38f, 0.43f, 1f);
 
-        float ux = u * 2f; // korekce poměru stran 2:1
+        float ux = u * 2f;
 
-        if (v < 0.06f && u > 0.18f && u < 0.46f) return dark;                     // podstavec
+        if (v < 0.06f && u > 0.18f && u < 0.46f) return dark;
 
-        if (u > 0.27f && u < 0.37f && v >= 0.06f && v < 0.82f)                    // stožár (mříž)
+        if (u > 0.27f && u < 0.37f && v >= 0.06f && v < 0.82f)
         {
             float a = Mathf.Repeat(v * 10f, 1f);
             float x = (u - 0.27f) / 0.10f;
@@ -1265,17 +1204,17 @@ public class StallManager : MonoBehaviour
             return (diag || edge) ? yel : Clear;
         }
 
-        if (v >= 0.82f && v < 0.90f && u > 0.04f && u < 0.97f) return yel;        // rameno
-        if (v >= 0.70f && v < 0.82f && u > 0.05f && u < 0.15f) return dark;       // protizávaží
-        if (v >= 0.68f && v < 0.78f && u > 0.37f && u < 0.46f) return steel;      // kabina
-        if (u > 0.29f && u < 0.35f && v >= 0.90f && v < 0.99f) return yel;        // věž
+        if (v >= 0.82f && v < 0.90f && u > 0.04f && u < 0.97f) return yel;
+        if (v >= 0.70f && v < 0.82f && u > 0.05f && u < 0.15f) return dark;
+        if (v >= 0.68f && v < 0.78f && u > 0.37f && u < 0.46f) return steel;
+        if (u > 0.29f && u < 0.35f && v >= 0.90f && v < 0.99f) return yel;
 
-        if (NearSegment(ux, v, 0.64f, 0.99f, 0.08f, 0.90f, 0.012f)) return steel; // lana
+        if (NearSegment(ux, v, 0.64f, 0.99f, 0.08f, 0.90f, 0.012f)) return steel;
         if (NearSegment(ux, v, 0.64f, 0.99f, 1.94f, 0.90f, 0.012f)) return steel;
 
-        if (u > 0.70f && u < 0.75f && v >= 0.78f && v < 0.82f) return dark;       // vozík
-        if (u > 0.715f && u < 0.735f && v >= 0.50f && v < 0.78f) return dark;     // lano háku
-        if (u > 0.70f && u < 0.75f && v >= 0.44f && v < 0.50f) return steel;      // hák
+        if (u > 0.70f && u < 0.75f && v >= 0.78f && v < 0.82f) return dark;
+        if (u > 0.715f && u < 0.735f && v >= 0.50f && v < 0.78f) return dark;
+        if (u > 0.70f && u < 0.75f && v >= 0.44f && v < 0.50f) return steel;
 
         return Clear;
     }
@@ -1368,7 +1307,6 @@ public class StallRow : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     public Image border, badge;
     public TextMeshProUGUI levelNum, nameText, subText, countText, priceText;
 
-    // animační hodnoty (mění je StallManager)
     public float sel, entranceX, shakeX;
     public float pop = 1f;
 
