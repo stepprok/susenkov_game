@@ -3,9 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Udržuje sušenky na zemi v kruhu kolem hráče. Poloměry, prefab a raycast bere z CookieSpawner.
-/// Sušenky se spawnují kousek nad zemí, spadnou a usadí se. Když se propadnou pod povrch, opraví se.
-/// Daleko od hráče je sušenka jen válec, zblízka se zobrazí model (viz CookieSpawner.RegisterLod).
+/// Udržuje sušenky na zemi v kruhu kolem hráče. Poloměry a raycast bere z CookieSpawner.
+/// Prefab: vlastní (cookiePrefab), jinak ten z CookieSpawneru.
 /// </summary>
 public class DynamicCookieSpawner : MonoBehaviour
 {
@@ -13,6 +12,8 @@ public class DynamicCookieSpawner : MonoBehaviour
 
     [Header("Nastavení")]
     public Transform player;                // když prázdné, najde se podle tagu Player
+    [Tooltip("Prefab sušenky (např. Cookies_simplified (1)). Prázdné = prefab z CookieSpawneru.")]
+    public GameObject cookiePrefab;
     [Tooltip("Kolik sušenek má být max v kruhu kolem hráče.")]
     public int maxActiveCookies = 150;
     [Tooltip("Kolik metrů musí hráč ujít, aby se doplnily sušenky.")]
@@ -23,11 +24,8 @@ public class DynamicCookieSpawner : MonoBehaviour
     public int spawnPerFrame = 4;
 
     [Header("Dopad na zem")]
-    [Tooltip("Výška nad zemí, ze které sušenka spadne (m).")]
     public float dropHeight = 1.0f;
-    [Tooltip("Po kolika sekundách se sušenka zmrazí (usadí se).")]
     public float settleSeconds = 2.0f;
-    [Tooltip("Když je sušenka víc než tolik pod povrchem, vrátí se na zem (m).")]
     public float sinkTolerance = 0.15f;
 
     [Header("Stav")]
@@ -36,29 +34,37 @@ public class DynamicCookieSpawner : MonoBehaviour
     private readonly List<GameObject> activeCookies = new List<GameObject>();
     private Vector3 lastCheckPosition;
     private CookieSpawner cs;
-    private int queuedSpawns;   // kolik sušenek ještě čeká na spawn
+    private int queuedSpawns;
     private bool spawning;
+
+    private GameObject Prefab => cookiePrefab != null ? cookiePrefab : (cs != null ? cs.cookiePrefab : null);
 
     private void Awake()
     {
         if (Instance == null) Instance = this;
-        else Destroy(gameObject);
+        else { Destroy(this); return; }     // jen komponentu, ne celý objekt
     }
+
+    private void OnDestroy() { if (Instance == this) Instance = null; }
 
     private void Start()
     {
         cs = CookieSpawner.Instance;
-        if (player == null)
-        {
-            var p = GameObject.FindGameObjectWithTag("Player");
-            if (p != null) player = p.transform;
-        }
+        FindPlayer();
         if (player != null) lastCheckPosition = player.position;
+    }
+
+    private void FindPlayer()
+    {
+        if (player != null) return;
+        var p = GameObject.FindGameObjectWithTag("Player");
+        if (p != null) player = p.transform;
     }
 
     private void Update()
     {
-        if (!isSystemActive || player == null) return;
+        if (!isSystemActive) return;
+        if (player == null) { FindPlayer(); return; }
 
         if (Vector3.Distance(player.position, lastCheckPosition) >= stepThreshold)
         {
@@ -70,14 +76,19 @@ public class DynamicCookieSpawner : MonoBehaviour
     public void ActivateSystem()
     {
         if (cs == null) cs = CookieSpawner.Instance;
+        FindPlayer();
         isSystemActive = true;
         if (player != null) lastCheckPosition = player.position;
+
+        if (cs == null) Debug.LogWarning("DynamicCookieSpawner: ve scéně chybí CookieSpawner.");
+        else if (Prefab == null) Debug.LogWarning("DynamicCookieSpawner: není nastavený prefab sušenky.");
+
         ManageCookiesAroundPlayer();
     }
 
     private void ManageCookiesAroundPlayer()
     {
-        if (cs == null || cs.cookiePrefab == null || player == null) return;
+        if (cs == null || Prefab == null || player == null) return;
 
         // 1) odstranit sušenky mimo kruh (nebo už sebrané)
         float limitSq = cs.DespawnRadius * cs.DespawnRadius;
@@ -95,7 +106,7 @@ public class DynamicCookieSpawner : MonoBehaviour
             }
         }
 
-        // 2) doplnit do limitu, ale rozloženě do více snímků (jinak to sekne)
+        // 2) doplnit do limitu, rozloženě do více snímků
         int needed = Mathf.Min(maxActiveCookies - activeCookies.Count - queuedSpawns, maxSpawnPerCheck);
         if (needed > 0) queuedSpawns += needed;
         if (queuedSpawns > 0 && !spawning) StartCoroutine(SpawnRoutine());
@@ -111,12 +122,14 @@ public class DynamicCookieSpawner : MonoBehaviour
                 queuedSpawns--;
                 if (player == null || !TryGetGroundPosition(out Vector3 groundPos)) continue;
 
-                var cookie = Instantiate(cs.cookiePrefab, groundPos + Vector3.up * dropHeight,
+                var cookie = Instantiate(Prefab, groundPos + Vector3.up * dropHeight,
                     Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
+
+                Rigidbody rb = cs.PrepareCookie(cookie);   // Rigidbody + ItemPickup + collidery
                 cookie.SetActive(true);
-                cs.RegisterLod(cookie);   // daleko jen válec, model až zblízka
+                cs.RegisterLod(cookie);
                 activeCookies.Add(cookie);
-                StartCoroutine(SettleRoutine(cookie, groundPos.y));
+                StartCoroutine(SettleRoutine(cookie, rb, groundPos.y));
             }
             yield return null;
         }
@@ -124,23 +137,19 @@ public class DynamicCookieSpawner : MonoBehaviour
     }
 
     /// <summary>Nechá sušenku spadnout, pak ji zmrazí a ohlídá, aby nebyla pod povrchem.</summary>
-    private IEnumerator SettleRoutine(GameObject cookie, float groundY)
+    private IEnumerator SettleRoutine(GameObject cookie, Rigidbody rb, float groundY)
     {
-        if (cookie == null) yield break;
+        if (cookie == null || rb == null) yield break;
 
-        bool hasRb = cookie.TryGetComponent(out Rigidbody rb);
-        if (hasRb)
-        {
-            rb.isKinematic = false;
-            rb.linearVelocity = Vector3.zero;
-            rb.angularVelocity = Vector3.zero;
-            rb.solverIterations = cs.solverIterations;
-            rb.solverVelocityIterations = 1;
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative; // proti propadnutí, levnější
-        }
+        rb.isKinematic = false;
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        rb.solverIterations = cs.solverIterations;
+        rb.solverVelocityIterations = 1;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
 
         yield return new WaitForSeconds(settleSeconds);
-        if (cookie == null) yield break;
+        if (cookie == null || rb == null) yield break;
 
         // propadla se? vrať ji na zem
         if (cookie.transform.position.y < groundY - sinkTolerance)
@@ -148,15 +157,12 @@ public class DynamicCookieSpawner : MonoBehaviour
             Vector3 p = cookie.transform.position;
             p.y = groundY + 0.05f;
             cookie.transform.position = p;
-            if (hasRb)
-            {
-                rb.linearVelocity = Vector3.zero;
-                rb.angularVelocity = Vector3.zero;
-            }
-            yield return new WaitForSeconds(0.5f);
-            if (cookie == null) yield break;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
 
-            // pořád pod zemí = zahodit
+            yield return new WaitForSeconds(0.5f);
+            if (cookie == null || rb == null) yield break;
+
             if (cookie.transform.position.y < groundY - sinkTolerance)
             {
                 activeCookies.Remove(cookie);
@@ -165,14 +171,11 @@ public class DynamicCookieSpawner : MonoBehaviour
             }
         }
 
-        // usazená = zmrazit, ať nestojí výkon
-        if (hasRb)
-        {
-            rb.linearVelocity = Vector3.zero;
-            rb.angularVelocity = Vector3.zero;
-            rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
-            rb.isKinematic = true;
-        }
+        // usazená = zmrazit (kinematic jde pořád sebrat kliknutím i vysavačem)
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
+        rb.isKinematic = true;
     }
 
     private bool TryGetGroundPosition(out Vector3 result)
@@ -183,7 +186,7 @@ public class DynamicCookieSpawner : MonoBehaviour
         float minSq = cs.minSpawnRadius * cs.minSpawnRadius;
         float maxSq = cs.spawnRadius * cs.spawnRadius;
 
-        for (int attempt = 0; attempt < 4; attempt++)
+        for (int attempt = 0; attempt < 8; attempt++)
         {
             float r = Mathf.Sqrt(Random.Range(minSq, maxSq));
             float a = Random.Range(0f, Mathf.PI * 2f);
@@ -193,6 +196,7 @@ public class DynamicCookieSpawner : MonoBehaviour
                 QueryTriggerInteraction.Ignore))
             {
                 if (Mathf.Abs(hit.point.y - pp.y) > cs.maxHeightDiff) continue;
+                if (hit.collider.GetComponentInParent<ItemPickup>() != null) continue; // ne na jinou sušenku
                 result = hit.point;
                 return true;
             }

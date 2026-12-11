@@ -1,4 +1,3 @@
-
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -29,6 +28,12 @@ public class CookieSpawner : MonoBehaviour
     [Header("Odlet po dopadu")]
     [Tooltip("Jak rychle sušenka vyletí nahoru.")]
     public float flyAwayAcceleration = 25f;
+
+    [Tooltip("Max. doba pádu – pak sušenka odletí, i když se neusadila.")]
+    public float maxFallTime = 5f;
+
+    [Tooltip("Max. čekání na konec deště, pak se DynamicCookieSpawner zapne vždy.")]
+    public float maxRainWait = 10f;
 
     [Tooltip("Jak dlouho trvá odlet a zmizení.")]
     public float flyAwaySeconds = 1.5f;
@@ -368,6 +373,75 @@ public class CookieSpawner : MonoBehaviour
         return n;
     }
 
+    /// <summary>
+    /// Připraví sušenku tak, aby padala a šla sebrat (déšť i DynamicCookieSpawner).
+    /// ItemPickup + Rigidbody na rootu, zapnuté konvexní collidery, ne vrstva Ignore Raycast.
+    /// </summary>
+    public Rigidbody PrepareCookie(GameObject cookie)
+    {
+        // Ignore Raycast (vrstva 2) = OnMouseDown se nezavolá
+        if (cookie.layer == 2) cookie.layer = 0;
+
+        // ItemPickup musí být na rootu (kvůli Rigidbody dostává OnMouseDown root)
+        if (!cookie.TryGetComponent(out ItemPickup pickup))
+        {
+            ItemPickup child = cookie.GetComponentInChildren<ItemPickup>(true);
+            pickup = cookie.AddComponent<ItemPickup>();
+            if (child != null)
+            {
+                pickup.itemName = child.itemName;
+                pickup.pickupDistance = child.pickupDistance;
+                pickup.multiPickupRadius = child.multiPickupRadius;
+                Destroy(child);
+            }
+        }
+        pickup.enabled = true;
+
+        // collidery: zapnout, MeshCollider musí být convex (jinak propadne zemí)
+        bool hasCollider = false;
+        foreach (Collider col in cookie.GetComponentsInChildren<Collider>(true))
+        {
+            if (col == null || col.isTrigger) continue;
+            if (col is MeshCollider mc && !mc.convex) mc.convex = true;
+            col.enabled = true;
+            if (col.gameObject.layer == 2) col.gameObject.layer = 0;
+            hasCollider = true;
+        }
+
+        // prefab nemá collider -> vyrobit box podle modelu
+        if (!hasCollider)
+        {
+            if (!warnedMissingCollider)
+            {
+                Debug.LogWarning("CookiePrefab nemá Collider – přidávám BoxCollider automaticky.");
+                warnedMissingCollider = true;
+            }
+            BoxCollider box = cookie.AddComponent<BoxCollider>();
+            Renderer[] rends = cookie.GetComponentsInChildren<Renderer>(true);
+            if (rends.Length > 0)
+            {
+                Bounds b = rends[0].bounds;
+                foreach (Renderer r in rends) b.Encapsulate(r.bounds);
+                Vector3 s = cookie.transform.lossyScale;
+                box.center = cookie.transform.InverseTransformPoint(b.center);
+                box.size = new Vector3(
+                    b.size.x / Mathf.Max(0.0001f, Mathf.Abs(s.x)),
+                    b.size.y / Mathf.Max(0.0001f, Mathf.Abs(s.y)),
+                    b.size.z / Mathf.Max(0.0001f, Mathf.Abs(s.z)));
+            }
+        }
+
+        // Rigidbody na rootu, žádné další v childech (rozbíjí to kliknutí i fyziku)
+        if (!cookie.TryGetComponent(out Rigidbody rb))
+            rb = cookie.AddComponent<Rigidbody>();
+        foreach (Rigidbody crb in cookie.GetComponentsInChildren<Rigidbody>(true))
+            if (crb != rb) Destroy(crb);
+
+        rb.useGravity = true;
+        rb.detectCollisions = true;
+        return rb;
+    }
+
     // -------------------------------------------------
     // SPUŠTĚNÍ DEŠTĚ
     // -------------------------------------------------
@@ -420,41 +494,7 @@ public class CookieSpawner : MonoBehaviour
                     )
                 );
 
-                if (!cookie.TryGetComponent(out Rigidbody rb))
-                    rb = cookie.AddComponent<Rigidbody>();
-
-                Collider[] colliders =
-                    cookie.GetComponentsInChildren<Collider>(true);
-
-                bool hasCollider = false;
-
-                foreach (Collider col in colliders)
-                {
-                    if (col != null && !col.isTrigger)
-                    {
-                        col.enabled = true;
-                        hasCollider = true;
-                    }
-                }
-
-                if (!hasCollider && !warnedMissingCollider)
-                {
-                    Debug.LogWarning(
-                        "CookiePrefab potřebuje fyzický Collider, " +
-                        "aby sušenka mohla dopadnout na zem."
-                    );
-
-                    warnedMissingCollider = true;
-                }
-
-                ItemPickup[] pickups =
-                    cookie.GetComponentsInChildren<ItemPickup>(true);
-
-                foreach (ItemPickup pickup in pickups)
-                {
-                    if (pickup != null)
-                        pickup.enabled = true;
-                }
+                Rigidbody rb = PrepareCookie(cookie);
 
                 rb.isKinematic = false;
                 rb.useGravity = true;
@@ -501,9 +541,13 @@ public class CookieSpawner : MonoBehaviour
             yield return new WaitForSeconds(spawnBatchInterval);
         }
 
-        // Počkat, dokud všechny sušenky neodletí.
-        while (activeFlights.Count > 0)
+        // Počkat, dokud sušenky neodletí – ale max. maxRainWait sekund.
+        float waited = 0f;
+        while (activeFlights.Count > 0 && waited < maxRainWait)
+        {
+            waited += Time.deltaTime;
             yield return null;
+        }
 
         // Předání systému.
         if (DynamicCookieSpawner.Instance != null)
@@ -533,10 +577,12 @@ public class CookieSpawner : MonoBehaviour
             {
                 flight.fallTime += Time.deltaTime;
 
-                // Počkat na skutečné zastavení po dopadu.
-                if (flight.fallTime >= minFallTime &&
-                    flight.rb != null &&
-                    flight.rb.IsSleeping())
+                bool settled = flight.rb == null
+                               || flight.rb.IsSleeping()
+                               || flight.rb.linearVelocity.sqrMagnitude < 0.01f;
+
+                if ((flight.fallTime >= minFallTime && settled) ||
+                    flight.fallTime >= maxFallTime)   // pojistka: propadlá/kutálející se
                 {
                     StartCookieFlight(flight);
                 }
