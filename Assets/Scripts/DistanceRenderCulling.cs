@@ -1,10 +1,7 @@
+
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Mapa je na začátku celá vypnutá (nerenderuje se).
-/// Renderují se jen objekty do zadané vzdálenosti od hráče / kamery.
-/// </summary>
 public class DistanceRenderCulling : MonoBehaviour
 {
     [Header("Nastavení")]
@@ -27,82 +24,134 @@ public class DistanceRenderCulling : MonoBehaviour
     public bool startHidden = true;
 
     private readonly List<Renderer> renderers = new List<Renderer>();
+    private readonly List<bool> originalEnabled = new List<bool>();
+
     private float sqrDistance;
     private int currentIndex;
     private float timer;
+
+    private int terrainLayer;
 
     void Start()
     {
         if (target == null && Camera.main != null)
             target = Camera.main.transform;
 
+        terrainLayer = LayerMask.NameToLayer("Terrain");
+
         sqrDistance = renderDistance * renderDistance;
+
         CollectRenderers();
 
-        // 1) Vypnout celou mapu
         if (startHidden)
         {
             foreach (Renderer r in renderers)
-                if (r != null) r.enabled = false;
+                if (r != null)
+                    r.enabled = false;
         }
 
-        // 2) Hned zapnout to, co je v dosahu hráče
         UpdateAll();
     }
 
-    
-void CollectRenderers()
-{
-    renderers.Clear();
-
-    Renderer[] found = mapRoot != null
-        ? mapRoot.GetComponentsInChildren<Renderer>(true)
-        : FindObjectsByType<Renderer>(FindObjectsSortMode.None);
-
-    foreach (Renderer r in found)
+    void OnDisable()
     {
-        if (r == null)
-            continue;
+        for (int i = 0; i < renderers.Count; i++)
+        {
+            Renderer r = renderers[i];
 
-        // Sušenky si spravuji vlastni LOD system.
-        if (r.GetComponentInParent<CookieLOD>() != null)
-            continue;
-
-        renderers.Add(r);
+            if (r != null)
+                r.enabled = originalEnabled[i];
+        }
     }
-}
 
+    // Kontrola, jestli objekt nebo některý jeho rodič
+    // používá layer Terrain.
+    bool IsTerrainObject(Transform obj)
+    {
+        if (terrainLayer == -1)
+            return false;
 
-    // Jednorázově projde všechny objekty (použito při startu)
+        Transform current = obj;
+
+        while (current != null)
+        {
+            if (current.gameObject.layer == terrainLayer)
+                return true;
+
+            current = current.parent;
+        }
+
+        return false;
+    }
+
+    void CollectRenderers()
+    {
+        renderers.Clear();
+        originalEnabled.Clear();
+
+        Renderer[] found = mapRoot != null
+            ? mapRoot.GetComponentsInChildren<Renderer>(true)
+            : FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+
+        foreach (Renderer r in found)
+        {
+            if (r == null)
+                continue;
+
+            // Terrain se nikdy nebude cullingovat.
+            if (IsTerrainObject(r.transform))
+                continue;
+
+            // Sušenky mají vlastní LOD systém.
+            if (r.GetComponentInParent<CookieLOD>() != null)
+                continue;
+
+            renderers.Add(r);
+            originalEnabled.Add(r.enabled);
+        }
+    }
+
     void UpdateAll()
     {
-        if (target == null) return;
+        if (target == null)
+            return;
+
         Vector3 pos = target.position;
 
-        foreach (Renderer r in renderers)
+        for (int i = 0; i < renderers.Count; i++)
         {
-            if (r == null) continue;
-            r.enabled = (r.bounds.center - pos).sqrMagnitude <= sqrDistance;
+            Renderer r = renderers[i];
+
+            if (r == null)
+                continue;
+
+            r.enabled = originalEnabled[i] &&
+                (r.bounds.center - pos).sqrMagnitude <= sqrDistance;
         }
     }
 
     void Update()
     {
-        if (target == null || renderers.Count == 0) return;
+        if (target == null || renderers.Count == 0)
+            return;
 
         timer += Time.deltaTime;
-        if (timer < checkInterval && currentIndex == 0) return;
+
+        if (timer < checkInterval && currentIndex == 0)
+            return;
 
         Vector3 pos = target.position;
         int processed = 0;
 
-        while (processed < objectsPerFrame && currentIndex < renderers.Count)
+        while (processed < objectsPerFrame &&
+               currentIndex < renderers.Count)
         {
             Renderer r = renderers[currentIndex];
 
             if (r != null)
             {
-                bool shouldRender = (r.bounds.center - pos).sqrMagnitude <= sqrDistance;
+                bool shouldRender = originalEnabled[currentIndex] &&
+                    (r.bounds.center - pos).sqrMagnitude <= sqrDistance;
 
                 if (r.enabled != shouldRender)
                     r.enabled = shouldRender;
@@ -121,14 +170,16 @@ void CollectRenderers()
 
     void OnDrawGizmosSelected()
     {
-        if (target == null) return;
+        if (target == null)
+            return;
+
         Gizmos.color = Color.yellow;
         Gizmos.DrawWireSphere(target.position, renderDistance);
     }
 
     public void SetDistance(float meters)
-{
-    renderDistance = meters;
-    sqrDistance = meters * meters;
-}
+    {
+        renderDistance = meters;
+        sqrDistance = meters * meters;
+    }
 }

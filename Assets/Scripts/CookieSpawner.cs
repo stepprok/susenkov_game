@@ -116,9 +116,9 @@ public Material lodMaterial;
                 rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
                 rb.isKinematic = true;
 
-                // propadla se pod zem? vrátit na povrch
+                // propadla se pod zem nebo visí ve vzduchu? vrátit na povrch
                 Vector3 pos = rb.transform.position;
-                if (pos.y < item.groundY - 0.15f)
+                if (pos.y < item.groundY - 0.15f || pos.y > item.groundY + 2f)
                 {
                     pos.y = item.groundY + 0.05f;
                     rb.transform.position = pos;
@@ -168,7 +168,14 @@ public Material lodMaterial;
     /// </summary>
     public void RegisterLod(GameObject cookie)
 {
-    if (!useLod || cookie == null)
+    if (cookie == null)
+        return;
+
+    // obrys: prefab ho nema pripojeny, tak ho pridame automaticky
+    if (!cookie.TryGetComponent(out CookieOutline _))
+        cookie.AddComponent<CookieOutline>();
+
+    if (!useLod)
         return;
 
     if (!cookie.TryGetComponent(out CookieLOD lod))
@@ -485,6 +492,10 @@ private void PlaceCookieOnGround(
         angles.y,
         0f
     );
+
+    // DULEZITE: bez tohoto by col.bounds vracelo starou pozici (pool = y -1000)
+    // a susenka by se "opravila" o ~1000 m nahoru
+    Physics.SyncTransforms();
 
     Collider[] colliders =
         cookie.GetComponentsInChildren<Collider>();

@@ -61,14 +61,50 @@ public class CookieOutline : MonoBehaviour
         {
             lastLookFrame = Time.frameCount;
             lookedAt = null;
-            Camera cam = Camera.main;
-            if (cam != null && Physics.Raycast(cam.transform.position, cam.transform.forward,
-                    out RaycastHit hit, lookDistance, ~0, QueryTriggerInteraction.Collide))
-                lookedAt = hit.collider.GetComponentInParent<CookieOutline>();
+            lookedAt = FindLookedAt(Camera.main);
         }
 
         bool want = lookedAt == this;
         if (want != shown) SetShown(want);
+    }
+
+    private static readonly RaycastHit[] hitBuffer = new RaycastHit[32];
+
+    /// <summary>
+    /// Raycast ze stredu kamery. Ignoruje collidery hrace (kapsle, ruce, vysavac) a cizi triggery
+    /// (domy, autobusove zastavky...), ktere by jinak ray "snedly" driv, nez dosahne susenky.
+    /// Vraci nejblizsi zasah, ktery je bud susenka, nebo pevna prekazka (zed).
+    /// </summary>
+    private CookieOutline FindLookedAt(Camera cam)
+    {
+        if (cam == null) return null;
+
+        Transform camRoot = cam.transform.root;
+        int count = Physics.RaycastNonAlloc(cam.transform.position, cam.transform.forward,
+            hitBuffer, lookDistance, ~0, QueryTriggerInteraction.Collide);
+
+        float best = float.MaxValue;
+        CookieOutline result = null;
+
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit h = hitBuffer[i];
+            if (h.collider == null || h.distance >= best) continue;
+
+            CookieOutline co = h.collider.GetComponentInParent<CookieOutline>();
+            if (co == null)
+            {
+                // vlastni hrac / jeho ruce a predmety v rukou
+                if (h.collider.transform.root == camRoot) continue;
+                if (h.collider.GetComponentInParent<CharacterController>() != null) continue;
+                // cizi triggery nejsou prekazka
+                if (h.collider.isTrigger) continue;
+            }
+
+            best = h.distance;
+            result = co; // null = pevna prekazka pred susenkou -> nic se nezvyrazni
+        }
+        return result;
     }
 
     public void SetShown(bool value)
