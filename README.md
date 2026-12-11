@@ -116,6 +116,13 @@ Plánovaný rozsah:
 - **idk** achievementů
 - systém postupného vylepšování postavy
 
+## Verze hry
+prefixX.Y.Z
+- prefix bývá 'd' u verze pro vývojáře, jiný nemáme
+- X = hlavní 'major' update hry
+- Y = přidání nové herní mechaniky, zástupce 'major' updatu
+- Z = patche, bugfixes, mini změny
+
 ---
 
 > Strukturu projektu je potřeba aktualizovat podle skutečného rozložení složek v repozitáři.
