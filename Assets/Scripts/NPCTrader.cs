@@ -15,6 +15,9 @@ public class NPCTrader : MonoBehaviour
     [Header("Nastavení obchodu")]
     public float interactDistance = 3.5f;
     public int numberOfOffers = 3; // Kolik věcí NPC nabízí najednou
+    [Tooltip("Šance v %, že NPC nebude chtít obchodovat (losuje se jednou pro každé NPC).")]
+    [Range(0f, 100f)] public float refuseChance = 30f;
+    private bool? willingToTrade; // null = ještě nelosováno
 
     [Header("Násobky cen podle vzácnosti (Běžné zůstávají na 1×)")]
     [Tooltip("Neobvyklé věci (třída 3-4)")]
@@ -134,7 +137,10 @@ public class NPCTrader : MonoBehaviour
         if (distance <= interactDistance)
         {
             SFX.Klik();
-            if (TraderUI.Instance != null)
+            if (willingToTrade == null) willingToTrade = Random.value * 100f >= refuseChance;
+            if (willingToTrade == false)
+                TraderUI.Ensure().OpenRefusal(this); // "Nemám zájem."
+            else if (TraderUI.Instance != null)
                 TraderUI.Instance.Open(this, generatedOffers);
             else if (ShopManager.Instance != null)
                 ShopManager.Instance.OpenShop(this, generatedOffers);
