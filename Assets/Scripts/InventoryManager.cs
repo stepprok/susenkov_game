@@ -134,6 +134,12 @@ public class InventoryManager : MonoBehaviour
         return count;
     }
 
+    /// <summary>Kolik susenek se vejde do batohu = kapacita minus ostatni predmety (koupene od tradera).</summary>
+    public int CookieCapacity()
+    {
+        return Mathf.Max(0, capacity - (items.Count - CountCookies()));
+    }
+
     public bool RemoveCookies(int amount)
     {
         if (CountCookies() < amount) return false;
