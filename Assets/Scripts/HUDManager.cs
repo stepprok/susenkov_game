@@ -30,6 +30,9 @@ public class HUDManager : MonoBehaviour
     public int sortingOrder = 0;
     public float margin = 60f;
     public Color textColor = Color.white;
+    [Header("Kolecko cooldownu sbirani")]
+    public Color cooldownRingColor = new Color(1f, 0.85f, 0.3f, 0.9f);
+    public float cooldownRingSize = 44f;
     public Color barBackground = new Color(0f, 0f, 0f, 0.55f);
     public Color levelBarColor = new Color(0.45f, 0.85f, 0.4f);
 
@@ -52,6 +55,51 @@ public class HUDManager : MonoBehaviour
         UpdateCookies();
         //UpdateLevel();
         UpdateClock();
+        UpdateCooldownRing();
+    }
+
+    // kolecko uprostred obrazovky: dobiha behem pauzy mezi sbiranim susenek
+    private Image cooldownRing, cooldownRingBg;
+    private float ringAlpha;
+
+    private void UpdateCooldownRing()
+    {
+        if (cooldownRing == null) return;
+        float p = ItemPickup.CooldownProgress;
+        bool active = p < 1f;
+        cooldownRing.fillAmount = p;
+        // pri cooldownu hned viditelne, po dobehnuti plynule zmizi
+        ringAlpha = active ? 1f : Mathf.MoveTowards(ringAlpha, 0f, Time.unscaledDeltaTime * 4f);
+        Color c = cooldownRingColor; c.a *= ringAlpha; cooldownRing.color = c;
+        Color b = new Color(0f, 0f, 0f, 0.35f * ringAlpha); cooldownRingBg.color = b;
+    }
+
+    private void BuildCooldownRing(RectTransform root)
+    {
+        Sprite ring = MakeRingSprite(128, 0.78f);
+        cooldownRingBg = NewImage("CooldownRingBg", root, ring, Color.clear);
+        Place(cooldownRingBg.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(cooldownRingSize, cooldownRingSize));
+        cooldownRing = NewImage("CooldownRing", root, ring, Color.clear);
+        Place(cooldownRing.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(cooldownRingSize, cooldownRingSize));
+        cooldownRing.type = Image.Type.Filled;
+        cooldownRing.fillMethod = Image.FillMethod.Radial360;
+        cooldownRing.fillOrigin = (int)Image.Origin360.Top;
+        cooldownRing.fillClockwise = true;
+    }
+
+    private static Sprite MakeRingSprite(int size, float inner)
+    {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        float r = size * 0.5f;
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(r, r)) / r;
+                float a = Mathf.Clamp01((1f - d) * r) * Mathf.Clamp01((d - inner) * r); // vyhlazene okraje
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+            }
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
     }
 
     // ---------------------------------------------------------------- Updating
@@ -136,6 +184,7 @@ public class HUDManager : MonoBehaviour
         //BuildHelpHint(root);
         BuildLevelProgress(root);
         BuildCookies(root);
+        BuildCooldownRing(root);
         if (showClock) BuildClock(root);
     }
 
