@@ -38,6 +38,7 @@ public class HUDManager : MonoBehaviour
     private int lastDay = -1;
     private RectTransform levelFill;
 
+    private int lastCookieCap = -1;
     private int lastCookies = -1, lastLevelPct = -1;
     private string lastLevelName;
 
@@ -77,11 +78,14 @@ public class HUDManager : MonoBehaviour
 
     private void UpdateCookies()
     {
-        int count = InventoryManager.Instance != null ? InventoryManager.Instance.CountCookies() : 0;
-        if (count != lastCookies)
+        var inv = InventoryManager.Instance;
+        int count = inv != null ? inv.CountCookies() : 0;
+        int cap = inv != null ? inv.CookieCapacity() : 0;
+        if (count != lastCookies || cap != lastCookieCap)
         {
             lastCookies = count;
-            cookieText.text = count.ToString();
+            lastCookieCap = cap;
+            cookieText.text = count + " / " + cap;
         }
     }
 
@@ -184,7 +188,7 @@ public class HUDManager : MonoBehaviour
     private void BuildCookies(RectTransform root)
     {
         RectTransform cookies = NewRect("Cookies", root);
-        Place(cookies, new Vector2(0, 0), new Vector2(0, 0), new Vector2(margin, margin), new Vector2(260, 90));
+        Place(cookies, new Vector2(0, 0), new Vector2(0, 0), new Vector2(margin, margin), new Vector2(400, 90));
 
         Image icon = NewImage("Icon", cookies, cookieIcon, Color.white);
         Place(icon.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), Vector2.zero, new Vector2(84, 84));
