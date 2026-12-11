@@ -59,6 +59,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: acc24d9d0d6240d4b9391055c13005c1, type: 3}
       insertIndex: -1
       addedObject: {fileID: 6935956189433072173}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: acc24d9d0d6240d4b9391055c13005c1, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: -7564867400093615828}
   m_SourcePrefab: {fileID: 100100000, guid: acc24d9d0d6240d4b9391055c13005c1, type: 3}
 --- !u!1 &3223906944029049883 stripped
 GameObject:
@@ -81,3 +84,18 @@ MonoBehaviour:
   outlineColor: {r: 1, g: 0.85, b: 0.2, a: 1}
   outlineWidth: 0.02
   lookDistance: 6
+--- !u!114 &-7564867400093615828
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3223906944029049883}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4fcb1db532e83846842e208f55434e3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ItemPickup
+  itemName: Cookies
+  pickupDistance: 3
+  multiPickupRadius: 2

@@ -5,6 +5,7 @@ using UnityEngine;
 public class DistanceRenderCulling : MonoBehaviour
 {
     [Header("Nastavení")]
+
     [Tooltip("Od koho se měří vzdálenost. Když prázdné, použije se hlavní kamera.")]
     public Transform target;
 
@@ -23,6 +24,13 @@ public class DistanceRenderCulling : MonoBehaviour
     [Tooltip("Na začátku vypnout render celé mapy.")]
     public bool startHidden = true;
 
+
+    [Header("Ignorované vrstvy")]
+
+    [Tooltip("Objekty na těchto vrstvách nebude culling ovlivňovat.")]
+    public LayerMask ignoredLayers;
+
+
     private readonly List<Renderer> renderers = new List<Renderer>();
     private readonly List<bool> originalEnabled = new List<bool>();
 
@@ -30,31 +38,34 @@ public class DistanceRenderCulling : MonoBehaviour
     private int currentIndex;
     private float timer;
 
-    private int terrainLayer;
 
     void Start()
     {
         if (target == null && Camera.main != null)
             target = Camera.main.transform;
 
-        terrainLayer = LayerMask.NameToLayer("Terrain");
-
         sqrDistance = renderDistance * renderDistance;
 
         CollectRenderers();
 
+        // Na začátku vypnout objekty, které culling spravuje.
         if (startHidden)
         {
             foreach (Renderer r in renderers)
+            {
                 if (r != null)
                     r.enabled = false;
+            }
         }
 
+        // Hned zapnout objekty v dosahu.
         UpdateAll();
     }
 
+
     void OnDisable()
     {
+        // Vrátit renderery do původního stavu.
         for (int i = 0; i < renderers.Count; i++)
         {
             Renderer r = renderers[i];
@@ -64,18 +75,17 @@ public class DistanceRenderCulling : MonoBehaviour
         }
     }
 
-    // Kontrola, jestli objekt nebo některý jeho rodič
-    // používá layer Terrain.
-    bool IsTerrainObject(Transform obj)
-    {
-        if (terrainLayer == -1)
-            return false;
 
+    // Kontrola objektu a všech jeho rodičů.
+    bool IsIgnoredObject(Transform obj)
+    {
         Transform current = obj;
 
         while (current != null)
         {
-            if (current.gameObject.layer == terrainLayer)
+            int layerBit = 1 << current.gameObject.layer;
+
+            if ((ignoredLayers.value & layerBit) != 0)
                 return true;
 
             current = current.parent;
@@ -83,6 +93,7 @@ public class DistanceRenderCulling : MonoBehaviour
 
         return false;
     }
+
 
     void CollectRenderers()
     {
@@ -98,8 +109,8 @@ public class DistanceRenderCulling : MonoBehaviour
             if (r == null)
                 continue;
 
-            // Terrain se nikdy nebude cullingovat.
-            if (IsTerrainObject(r.transform))
+            // Ignorovat vybrané vrstvy včetně rodičů.
+            if (IsIgnoredObject(r.transform))
                 continue;
 
             // Sušenky mají vlastní LOD systém.
@@ -110,6 +121,7 @@ public class DistanceRenderCulling : MonoBehaviour
             originalEnabled.Add(r.enabled);
         }
     }
+
 
     void UpdateAll()
     {
@@ -129,6 +141,7 @@ public class DistanceRenderCulling : MonoBehaviour
                 (r.bounds.center - pos).sqrMagnitude <= sqrDistance;
         }
     }
+
 
     void Update()
     {
@@ -168,6 +181,7 @@ public class DistanceRenderCulling : MonoBehaviour
         }
     }
 
+
     void OnDrawGizmosSelected()
     {
         if (target == null)
@@ -176,6 +190,7 @@ public class DistanceRenderCulling : MonoBehaviour
         Gizmos.color = Color.yellow;
         Gizmos.DrawWireSphere(target.position, renderDistance);
     }
+
 
     public void SetDistance(float meters)
     {
