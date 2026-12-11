@@ -7,10 +7,22 @@ public class StreetLampAutoLights : MonoBehaviour
     public MeshFilter lampsMesh;              // přetáhni sem objekt StreetLights
     public int glassMaterialIndex = 0;        // City_Lamp_Glow = Element 0
 
-    [Header("Světlo")]
+    [Header("Světlo: hlavní kužel dolů")]
     public Color lightColor = new Color(1f, 0.85f, 0.55f);
-    public float lightRange = 10f;
-    public float lightIntensity = 2f;
+    [Tooltip("Jak daleko kužel dosvítí.")]
+    public float lightRange = 20f;
+    [Tooltip("Síla hlavního světla (dřív 2).")]
+    public float lightIntensity = 18f;
+    [Tooltip("Šířka kuželu ve stupních. 150 = svítí dolů a hodně do stran, ne nahoru.")]
+    [Range(30f, 179f)] public float spotAngle = 150f;
+    [Tooltip("Plně jasný střed kuželu ve stupních (zbytek k okraji slábne).")]
+    [Range(1f, 179f)] public float spotInnerAngle = 70f;
+
+    [Header("Světlo: slabší záře do stran")]
+    [Tooltip("Přidá ke každé lampě slabé bodové světlo, ať je osvětlené i okolí do stran. Vypni, když hra sekne.")]
+    public bool sideFill = true;
+    public float sideFillRange = 12f;
+    public float sideFillIntensity = 3f;
     public Vector3 lightOffset = new Vector3(0f, -0.3f, 0f); // posun ve světě (mírně pod sklo)
     public LightShadows shadows = LightShadows.None;
 
@@ -60,12 +72,27 @@ public class StreetLampAutoLights : MonoBehaviour
             GameObject lg = new GameObject("LampLight");
             lg.transform.SetParent(holder, false);
             lg.transform.position = c + lightOffset;
+            lg.transform.rotation = Quaternion.Euler(90f, 0f, 0f); // kužel míří kolmo dolů
+
             Light l = lg.AddComponent<Light>();
-            l.type = LightType.Point;
+            l.type = LightType.Spot;
             l.color = lightColor;
             l.range = lightRange;
             l.intensity = lightIntensity;
+            l.spotAngle = spotAngle;
+            l.innerSpotAngle = Mathf.Min(spotInnerAngle, spotAngle);
             l.shadows = shadows;
+
+            if (sideFill)
+            {
+                Light f = new GameObject("LampSideFill").AddComponent<Light>();
+                f.transform.SetParent(lg.transform, false);
+                f.type = LightType.Point;
+                f.color = lightColor;
+                f.range = sideFillRange;
+                f.intensity = sideFillIntensity;
+                f.shadows = LightShadows.None;
+            }
         }
 
         Debug.Log("StreetLampAutoLights: vytvořeno světel: " + centers.Count);
