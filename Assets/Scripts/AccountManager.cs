@@ -671,7 +671,12 @@ BuildCorner(canvasGO.transform);
             {
                 var user = JsonUtility.FromJson<GhUser>(u.downloadHandler.text);
                 if (user != null && !string.IsNullOrEmpty(user.login))
+                {
+                    // přejmenovaný GitHub účet: převést save na nové jméno, jinak by progres "zmizel"
+                    if (PlayerProfile.Sanitize(user.login) != PlayerProfile.Sanitize(PlayerProfile.Nickname))
+                        SaveManager.MigrateProfile(PlayerProfile.Nickname, "github", user.login, "github");
                     PlayerProfile.Set(user.login, "github", user.id.ToString(), PlayerProfile.Token, user.avatar_url);
+                }
                 Refresh();
             }
             // bez internetu zůstane přihlášený
