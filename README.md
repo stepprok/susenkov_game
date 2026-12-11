@@ -1,132 +1,142 @@
 # Sušenkov
 
-**Sušenkov** je 3D low-poly adventura/platformer vytvořená v **Unity** pro **PC**.
+**Sušenkov** je 3D low-poly hra vytvořená v **Unity** pro **PC**.
 
-Hráč se pohybuje po městě, sbírá roztroušené sušenky, plní úkoly pro místní obyvatele a za získané odměny si vylepšuje svou postavu. Město funguje na principu **3D Metroidvanie** – nová vylepšení zpřístupňují dříve nedostupné části mapy.
+Hráč se pohybuje po městě, sbírá sušenky rozházené po světě, obchoduje s NPC, prodává věci v zastavárně a za peníze si kupuje vylepšení. Část města se odemyká postupem (level / autobusové zóny).
 
 ## Stažení
 
-**[Stáhnout instalační soubor (`Susenkov installator.exe`)](https://github.com/stepprok/susenkov_game/raw/refs/heads/main/installator.exe?download=)**
+**[Stáhnout instalační soubor `Susenkov installator.exe`](https://github.com/stepprok/susenkov_game/raw/refs/heads/main/installator.exe?download=)**
 
-Stáhne se přímo instalační soubor `Susenkov installator.exe` z této stránky a spusť ho.
+Stáhni soubor a spusť ho.
 
-## Hra
-Po útoku na továrny, kde se vyrábějí slavné Sušenkovské sušenky, se sušenky rozletěly po celém městě. Je na hráči, aby je všechny posbíral.
+## Příběh
 
-Hlavní herní smyčka:
-**Prozkoumávání → sbírání sušenek → plnění úkolů → získávání odměn → prodej → upgrady → odemknutí nových oblastí**
+Po útoku na továrny, kde se vyrábějí slavné Sušenkovské sušenky, se sušenky rozletěly po celém městě. Hráč je má posbírat, plnit úkoly a dostat se dál do města.
 
-### Hlavní mechaniky
-- Plynulý pohyb a parkour
-- Sbírání různých druhů sušenek
-- Úkoly od NPC
-- Ekonomika a zastavárna
-- Upgrady postavy
-- Kapacita batohu
-- Vysavač na sušenky
+Hlavní smyčka:
+
+**Prozkoumávání → sbírání sušenek → úkoly / obchod s NPC → prodej v zastavárně → upgrady → další části města**
+
+### Hlavní mechaniky (ve hře)
+- Pohyb po městě (chůze, sprint, crouch, skok)
+- Sbírání sušenek (klik / vysavač)
+- **Sušenkový déšť** a pak doplňování sušenek kolem hráče
+- Úkoly (questy) v HUD, přepínání klávesou **Q**
+- NPC a směna sušenek za předměty
+- Zastavárna (prodej předmětů)
+- Upgrady postavy (menu **U**)
+- Batoh s kapacitou (**I**)
+- Vysavač na sušenky (**V**)
+- Svítilna na baterie (**T**)
 - Denní a noční cyklus
-- Dynamické počasí
-- Náhodné eventy
-- Objevování skrytých oblastí
+- Dynamické počasí (déšť, bouřka, mlha)
+- Autobus mezi zastávkami a zónami
+- Ukládání postupu (auto / **F5** / pauza)
+- Účty (přezdívka / GitHub) a vlastní save
+
+## Ovládání (základ)
+| Klávesa | Akce |
+|--------|------|
+| **WASD** | Pohyb |
+| **Shift** | Sprint |
+| **Ctrl / C** | Crouch |
+| **I** | Batoh |
+| **U** | Vylepšení |
+| **V** | Vysavač (držet LMB = vysávat) |
+| **T** | Svítilna |
+| **E** | Interakce (zastávka, prodej v obchodě) |
+| **Q** | Skrýt / ukázat úkoly |
+| **Esc** | Pauza |
+| **F5** | Rychlé uložení |
 
 ## Sušenky
 
-| Typ            | Hodnota | Vzácnost        | Výskyt                           |
-| -------------- | ------: | --------------- | -------------------------------- |
-| Obyčejná       |       1 | Běžná           | Ulice, chodníky, náměstí         |
-| Zlatá          |       5 | Neobvyklá       | Střechy, lešení, skryté dvorky   |
-| Magická        |      20 | Vzácná          | Interiéry, podzemí, odměny       |
-| Rainbow Cookie |     100 | Extrémně vzácná | Skryté výzvy a speciální oblasti |
+Hráč sbírá hlavně **sušenky** ve světě (po dešti a kolem sebe). Začíná s kapacitou batohu **20** kusů; kapacitu zvyšuje upgrade **Batoh**.
 
-Hráč začíná s kapacitou batohu **20 sušenek**. Kapacitu lze postupně zvyšovat pomocí upgradů.
+Další předměty hráč získává **směnou s NPC** a prodává je v **zastavárně**. Ceny se mohou měnit podle herních „akcií“.
 
 ## Upgrady
-Peníze získané ze zastavárny lze investovat do vylepšení postavy:
 
-- **Rychlé ruce** – rychlejší sbírání sušenek
-- **Větší ruce** – efektivnější sbírání
+Peníze ze zastavárny jdou do vylepšení:
+
+- **Rychlé ruce** – kratší pauza mezi sběry
+- **Větší ruce** – sběr více sušenek najednou
 - **Batoh** – větší kapacita
-- **Výdrž** – delší běh bez vyčerpání
-- **Vysavač na sušenky** – sbírání sušenek podle směru pohledu
-- **Vylepšení vysavače** – další rozšíření jeho schopností
+- **Vysavač** – sběr sušenek ve směru pohledu
+- **Svítilna / baterie** – světlo v noci a tmě
+
+> **Výdrž** (stamina na sprint) byla odstraněna – sprint už nestojí výdrž.
 
 ## Svět
-Město je rozdělené do několika oblastí, které postupně zpřístupňují nové mechaniky a výzvy:
 
-- Okraj města
-- Městský park
-- Obchodní centrum
-- Staveniště
-- Podzemní metro
-- Staré město
-- Kanalizace
-- Tovární obvod
-- Centrum města
-- Mrakodrap
-- Epicentrum
-- Finální tovární komplex
+Hra probíhá v **městě** s okolní krajinou (terén, řeka, silnice, lampy, mosty).
 
-Nová vylepšení umožňují hráči dostat se do míst, která byla dříve nedostupná.
+**Autobus** převáží mezi zastávkami. Mapa je rozdělená do **zón** – vyšší zóny se odemykají levelem. Mezi některými zónami je plánovaná **loď** (zatím není hotová).
+
+Další lokace (finální továrna, interiéry) jsou v plánu / částečně v návrhu, ne vše je hotové.
 
 ## Počasí a eventy
-Svět reaguje na denní dobu a počasí.
 
 ### Počasí
 - Den / noc
 - Déšť
+- Bouřka (blesky, hrom)
 - Mlha
-- Vítr
 
-Některé sušenky a NPC jsou dostupní pouze za určitých podmínek.
+### Eventy
+- **Sušenkový déšť** – sušenky padají z nebe (jednou za průběh; stav se ukládá)
+- Po dešti se sušenky **doplňují před hráčem** a **mažou za ním**
+- Obchodníci NPC s nabídkami směny
 
-### Náhodné eventy
-- **Havárie dodávky** – na křižovatce se objeví hromada sušenek
-- **Sušenkový déšť** – sušenky začnou padat z nebe
-- **Pop-up obchodník** – objeví se obchodník se speciálními nabídkami
+## Vizuální styl a zvuk
 
-## Vizuální styl
-Hra používá **low-poly 3D styl**.
-
-Zvukový design obsahuje:
-
-- zvukové efekty pohybu a sbírání
-- ambientní zvuky města
-- hudební doprovod
-- speciální zvuky pro eventy a herní události
+- **Low-poly 3D**
+- Ambient města a parku
+- Hudba v menu i ve hře
+- SFX (klikání, obchod, vylepšení, sběr)
 
 ## Technologie
-- **Engine:** Unity
-- **Platforma:** PC
-- **Rok:** 2026
-- **Styl:** 3D Low Poly
+- **Engine:** Unity  
+- **Platforma:** PC  
+- **Rok:** 2026  
+- **Styl:** 3D Low Poly  
 
 ## Tým
 - **Štěpán Prokop**
 - **Jiří Lhota**
 - **Maxmilián Zálešák**
 
-## Rozsah projektu
-Plánovaný rozsah:
+## Rozsah projektu (stav)
 
-- **4** hlavních oblastí
-- **idk+** tajných místností
-- **1** druhy sušenek
-- **~dle spawnu** NPC
-- **idk** vedlejších questů
-- **idk** achievementů
-- systém postupného vylepšování postavy
+Hotové / hratelné jádro:
+- město + pohyb
+- sušenky, batoh, vysavač, svítilna
+- NPC obchod, zastavárna, upgrady
+- questy, save, účty
+- autobus se zónami
+- čas, počasí, nastavení, pauza
+
+V plánu / rozpracované:
+- více oblastí a „metroidvania“ postupu do výšky / podzemí
+- loď mezi zónami
+- více druhů sušenek a eventů
+- žebříček (zatím zástupný)
+- achievementy
 
 ## Verze hry
-prefixX.Y.Z
-- prefix bývá 'd' u verze pro vývojáře, jiný nemáme
-- X = hlavní 'major' update hry
-- Y = přidání nové herní mechaniky, zástupce 'major' updatu
-- Z = patche, bugfixes, mini změny
+
+`prefixX.Y.Z`
+
+- **prefix** – např. `d` = developer build  
+- **X** – větší update  
+- **Y** – nová mechanika  
+- **Z** – patche a bugfixy  
+
+Příklad: `d0.2` = vývojářský build, menší sada změn a oprav.
 
 ---
 
-> Strukturu projektu je potřeba aktualizovat podle skutečného rozložení složek v repozitáři.
-
 ## Stav projektu
 
-Projekt je aktivně ve vývoji. Některé systémy, oblasti a herní mechaniky jsou zatím ve fázi návrhu nebo implementace.
+Projekt je **aktivně ve vývoji**. Některé systémy a oblasti jsou ještě v návrhu nebo nedokončené. Vývojářské buildy slouží hlavně k testování a hlášení chyb.
