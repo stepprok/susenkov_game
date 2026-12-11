@@ -13,6 +13,9 @@ public class SettingsManager : MonoBehaviour
 {
     public static SettingsManager Instance;
 
+    /// <summary>True, dokud je panel nastavení otevřený (používá ho pauza).</summary>
+    public static bool IsOpen { get; private set; }
+
     [Header("Panely")]
     [Tooltip("Starý settings canvas. Zůstane zapnutý kvůli pozadí, ovládací prvky na něm se schovají.")]
     public GameObject settingsCanvas;
@@ -216,6 +219,7 @@ public class SettingsManager : MonoBehaviour
         QualitySettings.shadowDistance = Mathf.Max(1f, sd);
         QualitySettings.shadowResolution = (ShadowResolution)V("shRes");
         QualitySettings.antiAliasing = (int)F("aa");
+        ApplyUrp(sd, V("shRes"), (int)F("aa"));   // URP QualitySettings ignoruje, bere hodnoty z URP assetu
         QualitySettings.globalTextureMipmapLimit = V("tex");
         QualitySettings.anisotropicFiltering = (AnisotropicFiltering)V("aniso");
 
@@ -268,6 +272,80 @@ public class SettingsManager : MonoBehaviour
             WeatherSystem.Instance.maxRainPerSecond = (int)F("rain");
     }
 
+
+    // ------------------------------------------------------------------
+    // URP: stíny a vyhlazování hran se berou z URP assetu, QualitySettings je ignoruje.
+    // Hodnoty se mění přes reflexi (názvy polí odpovídají serializovanému URP assetu),
+    // původní hodnoty se v editoru po skončení hry vrátí, ať se asset v projektu nezmění.
+    // ------------------------------------------------------------------
+
+    private static readonly List<(UnityEngine.Rendering.RenderPipelineAsset asset, System.Reflection.FieldInfo field, object value)> urpOriginals
+        = new List<(UnityEngine.Rendering.RenderPipelineAsset, System.Reflection.FieldInfo, object)>();
+    private static readonly HashSet<string> urpRemembered = new HashSet<string>();
+    private static bool urpRestoreHooked;
+
+    private static System.Reflection.FieldInfo UrpField(UnityEngine.Rendering.RenderPipelineAsset asset, string name)
+    {
+        var f = asset.GetType().GetField(name,
+            System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.Public |
+            System.Reflection.BindingFlags.NonPublic);
+        if (f == null) return null;
+
+        string key = asset.GetInstanceID() + "/" + name;
+        if (urpRemembered.Add(key))
+        {
+            urpOriginals.Add((asset, f, f.GetValue(asset)));
+#if UNITY_EDITOR
+            if (!urpRestoreHooked) { urpRestoreHooked = true; Application.quitting += RestoreUrp; }
+#endif
+        }
+        return f;
+    }
+
+    private static void SetUrp(UnityEngine.Rendering.RenderPipelineAsset asset, string name, object value)
+    {
+        var f = UrpField(asset, name);
+        if (f == null) return;
+        object v = f.FieldType.IsEnum ? Enum.ToObject(f.FieldType, value) : Convert.ChangeType(value, f.FieldType);
+        f.SetValue(asset, v);
+    }
+
+    /// <summary>Zapnuto = vrátí hodnotu, kterou má asset z projektu; vypnuto = false.</summary>
+    private static void SetUrpEnabled(UnityEngine.Rendering.RenderPipelineAsset asset, string name, bool enabled)
+    {
+        var f = UrpField(asset, name);
+        if (f == null) return;
+
+        bool original = true;
+        foreach (var o in urpOriginals)
+            if (o.asset == asset && o.field == f) { original = o.value is bool b ? b : true; break; }
+
+        f.SetValue(asset, enabled && original);
+    }
+
+    private static void RestoreUrp()
+    {
+        foreach (var o in urpOriginals)
+            if (o.asset != null) o.field.SetValue(o.asset, o.value);
+    }
+
+    private static void ApplyUrp(float shadowDistance, int shadowQuality, int msaa)
+    {
+        var asset = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+        if (asset == null) return;   // ne-URP projekt, stačí QualitySettings
+
+        bool shadowsOn = shadowDistance > 0f;
+        SetUrpEnabled(asset, "m_MainLightShadowsSupported", shadowsOn);
+        SetUrpEnabled(asset, "m_AdditionalLightShadowsSupported", shadowsOn);
+        if (shadowsOn) SetUrp(asset, "m_ShadowDistance", shadowDistance);
+
+        int[] shadowRes = { 512, 1024, 2048, 4096 };   // Nízká, Střední, Vysoká, Velmi vysoká
+        SetUrp(asset, "m_MainLightShadowmapResolution", shadowRes[Mathf.Clamp(shadowQuality, 0, shadowRes.Length - 1)]);
+
+        SetUrp(asset, "m_MSAA", Mathf.Max(1, msaa));    // 0 = vypnuto -> 1
+    }
+
     /// <summary>LOD terénu: m = 1 odpovídá výchozím hodnotám Unity, vyšší = detailnější do větší dálky.</summary>
     private static void ApplyTerrainLod(float m)
     {
@@ -303,7 +381,7 @@ public class SettingsManager : MonoBehaviour
         ApplyAll();
     }
 
-    private void OnDestroy() { if (Instance == this) Instance = null; }
+    private void OnDestroy() { if (Instance == this) { Instance = null; IsOpen = false; } }
 
     private void Update()
     {
@@ -332,6 +410,7 @@ public class SettingsManager : MonoBehaviour
         }
         if (mainMenuCanvas != null) mainMenuCanvas.SetActive(false);
         panel.SetActive(true);
+        IsOpen = true;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         RefreshAll();
@@ -340,6 +419,7 @@ public class SettingsManager : MonoBehaviour
     public void Close()
     {
         Save();
+        IsOpen = false;
         panel.SetActive(false);
         if (settingsCanvas != null) settingsCanvas.SetActive(false);
         if (mainMenuCanvas != null) mainMenuCanvas.SetActive(true);
@@ -454,7 +534,7 @@ public class SettingsManager : MonoBehaviour
         MakeButton(bottom.transform, "ZPĚT", 300, Close);
 
         var hint = Text(card.transform,
-            $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[Esc]</color> zpět     Změny se použijí hned. Předvolba se přepne na \"Vlastní\", když něco upravíš ručně.",
+            $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[Esc]</color> zpět     Změny se použijí hned     Limit FPS funguje jen při vypnutém VSync",
             22, mutedColor, FontStyles.Normal, TextAlignmentOptions.Center);
         hint.gameObject.AddComponent<LayoutElement>().preferredHeight = 32;
     }

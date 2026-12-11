@@ -36,6 +36,8 @@ public class PauseMenuUI : MonoBehaviour
     private float prevTimeScale = 1f;
     private CursorLockMode prevLock;
     private bool prevVisible;
+    private bool inSettings;
+    private int settingsRow = -1;
 
     private void Awake()
     {
@@ -92,6 +94,16 @@ public class PauseMenuUI : MonoBehaviour
             return;
         }
 
+        // nastavení otevřené z pauzy: pauza čeká, až se nastavení zavře
+        if (inSettings)
+        {
+            if (SettingsManager.IsOpen) return;   // Esc a šipky patří nastavení
+            inSettings = false;
+            overlay.SetActive(true);
+            Select(settingsRow >= 0 ? settingsRow : 0);
+            return;                               // Esc, který zavřel nastavení, nezavře i pauzu
+        }
+
         if (esc) { Close(); return; }
         if (down) Select((selected + 1) % actions.Count);
         if (up) Select((selected - 1 + actions.Count) % actions.Count);
@@ -114,11 +126,24 @@ public class PauseMenuUI : MonoBehaviour
     private void Close()
     {
         IsPaused = false;
+        inSettings = false;
         Time.timeScale = prevTimeScale <= 0f ? 1f : prevTimeScale;
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
         overlay.SetActive(false);
         menuWasOpenLastFrame = true; // ať Esc hned neotevře pauzu znovu
+    }
+
+    private void OpenSettings()
+    {
+        var sm = SettingsManager.Instance;
+        if (sm == null) sm = FindFirstObjectByType<SettingsManager>();
+        if (sm == null) sm = new GameObject("SettingsManager").AddComponent<SettingsManager>();
+        if (sm == null) return;
+
+        inSettings = true;
+        overlay.SetActive(false);   // pauza se schová, nastavení je přes celou obrazovku
+        sm.Open();
     }
 
     private void SaveGame()
@@ -197,7 +222,7 @@ public class PauseMenuUI : MonoBehaviour
         var card = NewUI("Card", overlay.transform);
         var crt = card.GetComponent<RectTransform>();
         crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(0.5f, 0.5f);
-        crt.sizeDelta = new Vector2(640, 650);
+        crt.sizeDelta = new Vector2(640, 760);
         var cimg = card.AddComponent<Image>();
         cimg.sprite = rounded; cimg.type = Image.Type.Sliced; cimg.color = cardColor;
 
@@ -219,8 +244,10 @@ public class PauseMenuUI : MonoBehaviour
 
         AddRow(card.transform, "Pokračovat", Close);
 AddRow(card.transform, "Uložit hru", SaveGame);
-AddRow(card.transform, "Hlavní menu", GoToMainMenu);
-AddRow(card.transform, "Ukončit hru", QuitGame);
+        settingsRow = actions.Count;
+        AddRow(card.transform, "Nastavení", OpenSettings);
+        AddRow(card.transform, "Hlavní menu", GoToMainMenu);
+        AddRow(card.transform, "Ukončit hru", QuitGame);
 
         var hint = Text(card.transform,
             $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[W/S]</color> výběr   " +
