@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 
 public class ItemPickup : MonoBehaviour
 {
@@ -21,6 +23,11 @@ public class ItemPickup : MonoBehaviour
 
     private bool collected;
 
+    private void Awake()
+    {
+        EnsureCollider();
+    }
+
     private void OnEnable() { all.Add(this); }
     private void OnDisable() { all.Remove(this); }
 
@@ -33,8 +40,36 @@ public class ItemPickup : MonoBehaviour
         }
     }
 
-    private void OnMouseDown()
+    /// <summary>Sušenka umístěná ručně ve scéně nemusí mít collider -> přidá se trigger BoxCollider podle modelu.</summary>
+    private void EnsureCollider()
     {
+        foreach (Collider col in GetComponentsInChildren<Collider>(true))
+            if (col != null) return;
+
+        Renderer[] rends = GetComponentsInChildren<Renderer>(true);
+        if (rends.Length == 0) return;
+
+        Bounds b = rends[0].bounds;
+        foreach (Renderer r in rends) b.Encapsulate(r.bounds);
+
+        BoxCollider box = gameObject.AddComponent<BoxCollider>();
+        Vector3 sc = transform.lossyScale;
+        box.center = transform.InverseTransformPoint(b.center);
+        box.size = new Vector3(
+            b.size.x / Mathf.Max(0.0001f, Mathf.Abs(sc.x)),
+            b.size.y / Mathf.Max(0.0001f, Mathf.Abs(sc.y)),
+            b.size.z / Mathf.Max(0.0001f, Mathf.Abs(sc.z)));
+        box.isTrigger = true;
+    }
+
+    /// <summary>Kliknutí na sušenku (volá ItemPickupClickHandler přes raycast, ne OnMouseDown).</summary>
+    public void Click()
+    {
+        if (playerTransform == null)
+        {
+            GameObject player = GameObject.FindGameObjectWithTag("Player");
+            if (player != null) playerTransform = player.transform;
+        }
         if (playerTransform == null || collected) return;
         if (Time.time < nextPickupTime) return; // Rychlé ruce: pauza mezi sběry
 
@@ -99,7 +134,67 @@ public class ItemPickup : MonoBehaviour
             CookieSpawner.Instance.TriggerCookieRain(pos);
         }
 
-        Destroy(gameObject);
+        Rigidbody rootRb = GetComponentInParent<Rigidbody>();
+        Destroy(rootRb != null ? rootRb.gameObject : gameObject);
         return true;
+    }
+}
+
+
+/// <summary>
+/// Sbírání sušenek kliknutím přes raycast z kamery. Nahrazuje OnMouseDown, které se nevolá,
+/// když je ItemPickup na childu objektu s Rigidbody, při vrstvě Ignore Raycast nebo bez collideru.
+/// Vytvoří se automaticky po načtení scény.
+/// </summary>
+public class ItemPickupClickHandler : MonoBehaviour
+{
+    private static ItemPickupClickHandler instance;
+    private const float MaxRayDistance = 30f;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Create()
+    {
+        if (instance != null) return;
+        var go = new GameObject("ItemPickupClickHandler");
+        instance = go.AddComponent<ItemPickupClickHandler>();
+        DontDestroyOnLoad(go);
+    }
+
+    private void Update()
+    {
+        if (Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame) return;
+        if (Time.timeScale <= 0f) return;
+
+        Camera cam = Camera.main;
+        if (cam == null) return;
+
+        Ray ray;
+        if (Cursor.lockState == CursorLockMode.Locked)
+        {
+            ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));   // střed obrazovky
+        }
+        else
+        {
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
+            ray = cam.ScreenPointToRay(Mouse.current.position.ReadValue());
+        }
+
+        // všechny vrstvy (včetně Ignore Raycast) + triggery
+        RaycastHit[] hits = Physics.RaycastAll(ray, MaxRayDistance, ~0, QueryTriggerInteraction.Collide);
+        if (hits.Length == 0) return;
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+        foreach (RaycastHit hit in hits)
+        {
+            ItemPickup pickup = hit.collider.GetComponentInParent<ItemPickup>();
+            if (pickup == null && hit.rigidbody != null)
+                pickup = hit.rigidbody.GetComponentInChildren<ItemPickup>(true);
+
+            if (pickup != null) { pickup.Click(); return; }
+
+            if (hit.collider.isTrigger) continue;                      // cizí triggery nezakrývají sušenku
+            if (hit.collider.CompareTag("Player")) continue;           // vlastní postava taky ne
+            return;                                                    // pevná překážka před sušenkou
+        }
     }
 }

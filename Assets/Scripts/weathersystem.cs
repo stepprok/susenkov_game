@@ -79,6 +79,8 @@ public class WeatherSystem : MonoBehaviour
     public float transitionSeconds = 12f;
 
     [Header("Random changes")]
+    [Tooltip("ZAPNUTO = počasí je pořád jen startWeather: žádné náhodné změny a nenačte se ani uložené počasí ze savu. Volání SetWeather() z kódu funguje dál.")]
+    public bool lockWeather = false;
     public bool autoChange = true;
     [Tooltip("Real minutes before the weather changes by itself (random between min and max).")]
     public Vector2 changeEveryMinutes = new Vector2(3f, 8f);
@@ -248,6 +250,13 @@ public class WeatherSystem : MonoBehaviour
         if (changed) OnWeatherChanged?.Invoke(t);
     }
 
+    /// <summary>Pro načtení savu: při lockWeather se uložené počasí ignoruje a zůstane startWeather.</summary>
+    public void RestoreWeather(WeatherType t)
+    {
+        if (lockWeather) return;
+        SetWeather(t, true);
+    }
+
     private void ScheduleNextChange()
     {
         nextChange = Time.time + UnityEngine.Random.Range(changeEveryMinutes.x, changeEveryMinutes.y) * 60f;
@@ -271,7 +280,7 @@ public class WeatherSystem : MonoBehaviour
     {
         float dt = Time.deltaTime;
 
-        if (autoChange && Time.time >= nextChange) { PickRandomWeather(); ScheduleNextChange(); }
+        if (autoChange && !lockWeather && Time.time >= nextChange) { PickRandomWeather(); ScheduleNextChange(); }
 
         if (blend < 1f)
         {

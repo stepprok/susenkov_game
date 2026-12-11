@@ -360,7 +360,7 @@ public class SaveManager : MonoBehaviour
         Section("počasí", () =>
         {
             var ws = WeatherSystem.Instance;
-            if (ws != null && d.hasWeather) ws.SetWeather((WeatherType)d.weather, true);
+            if (ws != null && d.hasWeather) ws.RestoreWeather((WeatherType)d.weather);
         });
 
         Log("Hra načtena (uloženo " + d.savedAt + ", profil " + d.profileName + ")");
