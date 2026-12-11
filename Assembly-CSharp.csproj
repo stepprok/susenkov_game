@@ -59,6 +59,7 @@
     <Compile Include="Assets\Scripts\BridgeCollapse.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_TextEventHandler.cs" />
     <Compile Include="Assets\Scripts\StallManager.cs" />
+    <Compile Include="Assets\Scripts\PlayerAnimController.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\EnvMapAnimator.cs" />
     <Compile Include="Assets\Scripts\UpgradeUI.cs" />
     <Compile Include="Assets\Scripts\NPCWander.cs" />

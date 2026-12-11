@@ -46,6 +46,8 @@ public class SaveData
     // sušenky ve světě (rozmetané i spadnuté)
     public bool hasCookies;           // false = starý save bez sušenek, při načtení se sušenky nemění
     public List<CookieSave> cookies = new List<CookieSave>();
+    /// <summary>True = déšť sušenek už proběhl, po načtení se znovu nespustí.</summary>
+    public bool cookieRainTriggered;
 
     // questy
     public bool hasQuests;            // false = starý save bez questů
@@ -269,6 +271,12 @@ public class SaveManager : MonoBehaviour
 
         Section("sušenky", () => CookieWorldSaver.Capture(d));
 
+        Section("déšť sušenek", () =>
+        {
+            var cs = CookieSpawner.Instance;
+            if (cs != null) d.cookieRainTriggered = cs.IsTriggered;
+        });
+
         Section("questy", () =>
         {
             if (QuestManager.Instance != null)
@@ -387,6 +395,13 @@ public class SaveManager : MonoBehaviour
         });
 
         Section("sušenky", () => CookieWorldSaver.Restore(d, cookiePrefab));
+
+        Section("déšť sušenek", () =>
+        {
+            var cs = CookieSpawner.Instance;
+            if (cs != null)
+                cs.RestoreAfterLoad(d.cookieRainTriggered);
+        });
 
         Section("questy", () =>
         {

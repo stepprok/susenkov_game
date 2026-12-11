@@ -412,12 +412,36 @@ public class SettingsManager : MonoBehaviour
 
     public void Open()
     {
-        if (settingsCanvas != null)
+        // Ve hře (pauza) často zbývají mrtvé reference z hlavního menu – nikdy kvůli nim nesmí spadnout Open.
+        try
         {
-            settingsCanvas.SetActive(true);   // pozadí zůstane vidět
-            HideOldControls();                // staré prvky se schovají
+            if (settingsCanvas != null)
+            {
+                settingsCanvas.SetActive(true);
+                HideOldControls();
+            }
         }
-        if (mainMenuCanvas != null) mainMenuCanvas.SetActive(false);
+        catch (MissingReferenceException) { settingsCanvas = null; }
+
+        try
+        {
+            if (mainMenuCanvas != null) mainMenuCanvas.SetActive(false);
+        }
+        catch (MissingReferenceException) { mainMenuCanvas = null; }
+
+        if (panel == null)
+        {
+            // Awake se nestihl / Build selhal – zkus znovu
+            EnsureEventSystem();
+            if (panel == null) Build();
+            if (panel == null)
+            {
+                Debug.LogError("[Settings] Open: panel je null, UI se nepostavilo.");
+                IsOpen = false;
+                return;
+            }
+        }
+
         panel.SetActive(true);
         IsOpen = true;
         Cursor.lockState = CursorLockMode.None;
@@ -429,9 +453,23 @@ public class SettingsManager : MonoBehaviour
     {
         Save();
         IsOpen = false;
-        panel.SetActive(false);
-        if (settingsCanvas != null) settingsCanvas.SetActive(false);
-        if (mainMenuCanvas != null) mainMenuCanvas.SetActive(true);
+        if (panel != null) panel.SetActive(false);
+
+        try
+        {
+            if (settingsCanvas != null) settingsCanvas.SetActive(false);
+        }
+        catch (MissingReferenceException) { settingsCanvas = null; }
+
+        // Hlavní menu obnov jen mimo pauzu (ve hře mainMenuCanvas neexistuje / je mrtvý)
+        if (!PauseMenuUI.IsPaused)
+        {
+            try
+            {
+                if (mainMenuCanvas != null) mainMenuCanvas.SetActive(true);
+            }
+            catch (MissingReferenceException) { mainMenuCanvas = null; }
+        }
     }
 
     public void BackToMainMenu() => Close(); // kvůli starým tlačítkům

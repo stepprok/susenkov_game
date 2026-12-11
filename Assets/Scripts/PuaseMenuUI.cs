@@ -61,7 +61,6 @@ public class PauseMenuUI : MonoBehaviour
         }
     }
 
-    /// <summary>Tlačítko vpravo nahoře: vrátí hráče na spawn a zavře pauzu.</summary>
     private void RespawnPlayer()
     {
         var player = GameObject.FindGameObjectWithTag("Player");
@@ -127,7 +126,9 @@ public class PauseMenuUI : MonoBehaviour
             return;
         }
 
-        // Když se zavře SettingsManager, vrať kartu pauzy a zablokuj stejný Esc/zpět
+        // Každý frame vynutit volný kurzor – FPC / jiné skripty ho jinak znovu zamknou
+        ForceFreeCursor();
+
         if (SettingsManager.IsOpen)
         {
             settingsWasOpenLastFrame = true;
@@ -137,9 +138,8 @@ public class PauseMenuUI : MonoBehaviour
         if (settingsWasOpenLastFrame)
         {
             settingsWasOpenLastFrame = false;
-            card.SetActive(true);
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            if (card != null) card.SetActive(true);
+            ForceFreeCursor();
             Select(selected);
             return;
         }
@@ -150,29 +150,37 @@ public class PauseMenuUI : MonoBehaviour
         if (enter) actions[selected]?.Invoke();
     }
 
+    private static void ForceFreeCursor()
+    {
+        if (Cursor.lockState != CursorLockMode.None)
+            Cursor.lockState = CursorLockMode.None;
+        if (!Cursor.visible)
+            Cursor.visible = true;
+    }
+
     private void Open()
     {
         IsPaused = true;
         settingsWasOpenLastFrame = false;
-        card.SetActive(true);
+        if (card != null) card.SetActive(true);
         prevTimeScale = Time.timeScale;
         Time.timeScale = 0f;
         prevLock = Cursor.lockState;
         prevVisible = Cursor.visible;
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
-        overlay.SetActive(true);
+        ForceFreeCursor();
+        EnsureEventSystem(); // pojistka: Input System UI modul
+        if (overlay != null) overlay.SetActive(true);
         Select(0);
     }
 
     private void Close()
     {
         IsPaused = false;
-        card.SetActive(true);
+        if (card != null) card.SetActive(true);
         Time.timeScale = prevTimeScale <= 0f ? 1f : prevTimeScale;
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
-        overlay.SetActive(false);
+        if (overlay != null) overlay.SetActive(false);
         menuWasOpenLastFrame = true;
     }
 
@@ -185,8 +193,26 @@ public class PauseMenuUI : MonoBehaviour
             var go = new GameObject("SettingsManager");
             sm = go.AddComponent<SettingsManager>();
         }
-        card.SetActive(false);
-        sm.Open();
+
+        if (card != null) card.SetActive(false);
+        ForceFreeCursor();
+
+        try
+        {
+            sm.Open();
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError("[Pause] OpenSettings selhalo: " + e);
+            if (card != null) card.SetActive(true);
+            return;
+        }
+
+        if (!SettingsManager.IsOpen)
+        {
+            Debug.LogWarning("[Pause] Settings se neotevřelo, vracím kartu pauzy.");
+            if (card != null) card.SetActive(true);
+        }
     }
 
     private void SaveGame()
@@ -197,7 +223,7 @@ public class PauseMenuUI : MonoBehaviour
 
     private System.Collections.IEnumerator ShowSavedFeedback()
     {
-        const int saveRow = 1; // druhý řádek = "Uložit hru"
+        const int saveRow = 1;
         if (saveRow >= rowTexts.Count) yield break;
 
         rowTexts[saveRow].text = "Uloženo ✓";
@@ -295,8 +321,9 @@ public class PauseMenuUI : MonoBehaviour
         var hint = Text(card.transform,
             $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[W/S]</color> výběr    " +
             $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[Enter]</color> potvrdit    " +
-            $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[Esc]</color> zpět",
-            22, mutedColor, FontStyles.Normal, TextAlignmentOptions.Center);
+            $"<color=#{ColorUtility.ToHtmlStringRGB(accentColor)}>[Esc]</color> zpět    " +
+            $"<color=#{ColorUtility.ToHtmlStringRGB(mutedColor)}>myš = klik</color>",
+            20, mutedColor, FontStyles.Normal, TextAlignmentOptions.Center);
         hint.gameObject.AddComponent<LayoutElement>().preferredHeight = 34;
     }
 
@@ -304,7 +331,7 @@ public class PauseMenuUI : MonoBehaviour
     {
         var go = NewUI("RespawnButton", parent);
         var rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 1f); // pravý horní roh
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 1f);
         rt.sizeDelta = new Vector2(190, 52);
         rt.anchoredPosition = new Vector2(-28f, -28f);
 
@@ -338,11 +365,13 @@ public class PauseMenuUI : MonoBehaviour
         var row = NewUI("Row", parent);
         var img = row.AddComponent<Image>();
         img.sprite = rounded; img.type = Image.Type.Sliced; img.color = rowColor;
+        img.raycastTarget = true;
         row.AddComponent<LayoutElement>().preferredHeight = 80;
 
         var btn = row.AddComponent<Button>();
         btn.targetGraphic = img;
         btn.transition = Selectable.Transition.None;
+        btn.interactable = true;
         btn.onClick.AddListener(() => action());
 
         var et = row.AddComponent<EventTrigger>();
@@ -380,15 +409,29 @@ public class PauseMenuUI : MonoBehaviour
         rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
     }
 
+    /// <summary>
+    /// EventSystem + Input System UI modul (nebo starý Standalone).
+    /// Když EventSystem existuje bez správného modulu, myš nekliká.
+    /// </summary>
     private static void EnsureEventSystem()
     {
-        if (FindFirstObjectByType<EventSystem>() != null) return;
-        var go = new GameObject("EventSystem");
-        go.AddComponent<EventSystem>();
+        var es = FindFirstObjectByType<EventSystem>();
+        if (es == null)
+        {
+            var go = new GameObject("EventSystem");
+            es = go.AddComponent<EventSystem>();
+        }
+
 #if ENABLE_INPUT_SYSTEM
-        go.AddComponent<InputSystemUIInputModule>();
+        // Odstranit starý Standalone, pokud by blokoval
+        var old = es.GetComponent<StandaloneInputModule>();
+        if (old != null) Destroy(old);
+
+        if (es.GetComponent<InputSystemUIInputModule>() == null)
+            es.gameObject.AddComponent<InputSystemUIInputModule>();
 #else
-        go.AddComponent<StandaloneInputModule>();
+        if (es.GetComponent<StandaloneInputModule>() == null)
+            es.gameObject.AddComponent<StandaloneInputModule>();
 #endif
     }
 
