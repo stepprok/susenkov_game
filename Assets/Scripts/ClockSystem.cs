@@ -64,6 +64,9 @@ public class ClockSystem : MonoBehaviour
 
     /// <summary>Set by WeatherSystem: 1 = clear sky, lower = overcast/dark (dims sun, ambient, sky).</summary>
     public float LightMultiplier { get; set; } = 1f;
+
+    /// <summary>Jas oblohy podle denní doby (0 = noc, 1 = den). Čte ho WeatherSystem, který oblohu kreslí.</summary>
+    public float SkyDayFactor => controlLighting ? Mathf.Max(0f, skyExposure.Evaluate(NormalizedDay)) : 1f;
     /// <summary>Set by WeatherSystem: 0..1 lightning flash.</summary>
     public float LightningFlash { get; set; }
 
@@ -138,7 +141,7 @@ public class ClockSystem : MonoBehaviour
         ApplyLighting();
     }
 
-    /// <summary>Nastav� ��slo dne (pou��v� SaveManager).</summary>
+    /// <summary>Nastaví číslo dne (používá SaveManager).</summary>
     public void SetDay(int day)
     {
         Day = Mathf.Max(1, day);
@@ -189,7 +192,10 @@ public class ClockSystem : MonoBehaviour
 
         RenderSettings.ambientLight = Color.Lerp(ambientColor.Evaluate(t) * LightMultiplier, new Color(0.75f, 0.8f, 1f), LightningFlash);
         RenderSettings.reflectionIntensity = Mathf.Clamp01(reflectionIntensity.Evaluate(t)) * LightMultiplier;
-        if (skyInstance != null && skyHasExposure)
+        // Když oblohu řídí WeatherSystem, jas nastavuje on (bere SkyDayFactor). Jinak by si dva skripty
+        // přepisovaly každý svou kopii oblohy a v noci po dešti by svítila denní obloha.
+        bool weatherOwnsSky = WeatherSystem.Instance != null && WeatherSystem.Instance.ControlsSky;
+        if (!weatherOwnsSky && skyInstance != null && skyHasExposure)
             skyInstance.SetFloat("_Exposure", baseExposure * (Mathf.Max(0f, skyExposure.Evaluate(t)) * LightMultiplier + LightningFlash * 0.6f));
         if (RenderSettings.fog) RenderSettings.fogColor = fogColor.Evaluate(t) * Mathf.Max(0.4f, LightMultiplier);
     }
