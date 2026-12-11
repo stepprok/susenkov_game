@@ -110,6 +110,9 @@ public class SettingsManager : MonoBehaviour
             new float[] { 150, 250, 400, 700, 1000 }, new[] { 0, 1, 2, 3, 4 }));
         list.Add(new Opt("lodAuto", "Auto-LOD", 2, new[] { "Vypnuto", "Jemné", "Střední", "Agresivní" },
             null, new[] { 3, 3, 2, 1, 0 }));
+        list.Add(new Opt("houseDist", "Domy v dálce", 2,
+            new[] { "100 m", "200 m", "350 m", "500 m", "Vždy" },
+            new float[] { 100, 200, 350, 500, 0 }, new[] { 0, 1, 2, 3, 4 }));
         list.Add(new Opt("npc", "Počet NPC", 2, new[] { "5", "15", "30", "50", "80" },
             new float[] { 5, 15, 30, 50, 80 }, new[] { 0, 1, 2, 3, 4 }));
         list.Add(new Opt("cookieAnim", "Padající sušenky", 2, new[] { "Vypnuto", "Zapnuto" }, null, null));
@@ -208,6 +211,12 @@ public class SettingsManager : MonoBehaviour
         get { EnsureLoaded(); return V("lodAuto"); }
     }
 
+    /// <summary>Do kolika metrů jsou vidět domy (0 = vždy), viz HouseLod.</summary>
+    public static float HouseDistance
+    {
+        get { EnsureLoaded(); return F("houseDist"); }
+    }
+
     /// <summary>Použije všechna nastavení. Volá se při startu, při načtení scény i po každé změně.</summary>
     public static void ApplyAll()
     {
@@ -292,7 +301,7 @@ public class SettingsManager : MonoBehaviour
             System.Reflection.BindingFlags.NonPublic);
         if (f == null) return null;
 
-        string key = asset.GetInstanceID() + "/" + name;
+        string key = asset.GetEntityId() + "/" + name;
         if (urpRemembered.Add(key))
         {
             urpOriginals.Add((asset, f, f.GetValue(asset)));
@@ -848,7 +857,8 @@ public class AutoLod : MonoBehaviour
         foreach (var p in ItemPickup.All)
         {
             if (p == null || !known.Add(p.GetEntityId())) continue;
-            if (IsCookie(p)) pendingPickups.Enqueue(p);
+            if (IsCookie(p) && p.GetComponent<CookieLOD>() == null)   // sušenky s CookieLOD řeší CookieSpawner
+                pendingPickups.Enqueue(p);
         }
     }
 

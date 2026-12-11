@@ -82,7 +82,7 @@ public Material lodMaterial;
     private bool isTriggered = false;
     private readonly List<GameObject> pool = new List<GameObject>();
     private readonly List<GameObject> rainCookies = new List<GameObject>();
-    private readonly Queue<(Rigidbody rb, float time)> freezeQueue = new Queue<(Rigidbody, float)>();
+    private readonly Queue<(Rigidbody rb, float time, float groundY)> freezeQueue = new Queue<(Rigidbody, float, float)>();
 
     private Transform playerT;
     private float nextDespawnCheck;
@@ -107,12 +107,22 @@ public Material lodMaterial;
     {
         while (freezeQueue.Count > 0 && freezeQueue.Peek().time <= Time.time)
         {
-            var rb = freezeQueue.Dequeue().rb;
+            var item = freezeQueue.Dequeue();
+            var rb = item.rb;
             if (rb != null)
             {
                 rb.linearVelocity = Vector3.zero;
                 rb.angularVelocity = Vector3.zero;
+                rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
                 rb.isKinematic = true;
+
+                // propadla se pod zem? vrátit na povrch
+                Vector3 pos = rb.transform.position;
+                if (pos.y < item.groundY - 0.15f)
+                {
+                    pos.y = item.groundY + 0.05f;
+                    rb.transform.position = pos;
+                }
             }
         }
 
@@ -171,8 +181,11 @@ public Material lodMaterial;
         lodHeight
     );
 
-    if (!lodList.Contains(lod))
+    if (!lod.registered)
+    {
+        lod.registered = true;
         lodList.Add(lod);
+    }
 
     Transform pt = GetPlayer();
 
@@ -196,10 +209,9 @@ public Material lodMaterial;
 
     public void UnregisterLod(CookieLOD lod)
 {
-    lodList.Remove(lod);
-
-    if (lodUpdateIndex >= lodList.Count)
-        lodUpdateIndex = 0;
+    // Remove() je u stovek sušenek pomalé (sekání při mazání).
+    // Smazaná sušenka v seznamu zůstane jako null a UpdateLod ji levně vyhodí.
+    if (lod != null) lod.registered = false;
 }
 
     
@@ -226,12 +238,18 @@ private void UpdateLod()
             lodUpdateIndex = 0;
 
         CookieLOD lod = lodList[lodUpdateIndex];
-
-        lodUpdateIndex++;
         processed++;
 
         if (lod == null)
+        {
+            // rychlé odebrání: poslední prvek na místo smazaného
+            int last = lodList.Count - 1;
+            lodList[lodUpdateIndex] = lodList[last];
+            lodList.RemoveAt(last);
             continue;
+        }
+
+        lodUpdateIndex++;
 
         float distanceSq =
             (lod.transform.position - playerPos).sqrMagnitude;
@@ -328,48 +346,32 @@ private void UpdateLod()
         {
             for (int i = 0; i < spawnPerFrame && spawnedCount < cookieCount; i++)
             {
-                Vector3 spawnPosition = Position(playerPosition);
+                Vector3 groundPoint = GetSpawnPosition(playerPosition);
 
-                
-var cookie = GetCookie();
+                var cookie = GetCookie();
+                cookie.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+                cookie.SetActive(true);
 
-cookie.transform.rotation = Quaternion.Euler(
-    0f,
-    Random.Range(0f, 360f),
-    0f
-);
+                // položit na zem a zvednout o spawnHeight, odtud spadne
+                PlaceCookieOnGround(cookie, groundPoint);
+                cookie.transform.position += Vector3.up * spawnHeight;
 
-cookie.SetActive(true);
-
-// Umistit primo na zem
-PlaceCookieOnGround(cookie, spawnPosition);
-
-// Registrace LOD
-RegisterLod(cookie);
-
-rainCookies.Add(cookie);
-
-// Fyzika zustane vypnuta.
-// Sussenka uz nemusi padat ani se usazovat.
-if (cookie.TryGetComponent(out Rigidbody rb))
-{
-    rb.linearVelocity = Vector3.zero;
-    rb.angularVelocity = Vector3.zero;
-    rb.isKinematic = true;
-    rb.solverIterations = 1;
-    rb.solverVelocityIterations = 1;
-}
-
+                RegisterLod(cookie);
+                rainCookies.Add(cookie);
 
                 if (cookie.TryGetComponent(out Rigidbody rb))
                 {
+                    rb.isKinematic = false;   // musí padat
+                    rb.linearVelocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
                     rb.solverIterations = solverIterations;
                     rb.solverVelocityIterations = 1;
                     rb.sleepThreshold = 0.5f;
                     rb.angularDamping = 1f;
+                    rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative; // nepropadne a je levné
                     rb.AddTorque(Random.insideUnitSphere * 2f, ForceMode.Impulse);
                     if (freezeAfterSeconds > 0f)
-                        freezeQueue.Enqueue((rb, Time.time + freezeAfterSeconds));
+                        freezeQueue.Enqueue((rb, Time.time + freezeAfterSeconds, groundPoint.y));
                 }
 
                 spawnedCount++;

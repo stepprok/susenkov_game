@@ -141,7 +141,7 @@ public class RiverDeath : MonoBehaviour
         inv.UpdateUI();
     }
 
-    private void Respawn(Transform player)
+    public void Respawn(Transform player)
     {
         Vector3 position = spawnPoint != null ? spawnPoint.position : startPosition;
         Quaternion rotation = spawnPoint != null ? spawnPoint.rotation : startRotation;

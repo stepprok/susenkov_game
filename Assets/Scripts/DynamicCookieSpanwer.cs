@@ -19,6 +19,8 @@ public class DynamicCookieSpawner : MonoBehaviour
     public float stepThreshold = 5.0f;
     [Tooltip("Max. počet nových sušenek za jedno doplnění (ať to nesekne).")]
     public int maxSpawnPerCheck = 40;
+    [Tooltip("Kolik sušenek se vytvoří za jeden snímek (proti sekání).")]
+    public int spawnPerFrame = 4;
 
     [Header("Dopad na zem")]
     [Tooltip("Výška nad zemí, ze které sušenka spadne (m).")]
@@ -34,6 +36,8 @@ public class DynamicCookieSpawner : MonoBehaviour
     private readonly List<GameObject> activeCookies = new List<GameObject>();
     private Vector3 lastCheckPosition;
     private CookieSpawner cs;
+    private int queuedSpawns;   // kolik sušenek ještě čeká na spawn
+    private bool spawning;
 
     private void Awake()
     {
@@ -91,30 +95,32 @@ public class DynamicCookieSpawner : MonoBehaviour
             }
         }
 
-        // 2) doplnit do limitu
-        int needed = Mathf.Min(maxActiveCookies - activeCookies.Count, maxSpawnPerCheck);
-        for (int i = 0; i < needed; i++)
-        {
-            if (TryGetGroundPosition(out Vector3 groundPos))
-            {
-                Vector3 spawnPos = groundPos + Vector3.up * dropHeight;
-                Quaternion cookieRotation = Quaternion.Euler(
-    0f,
-    Random.Range(0f, 360f),
-    0f
-);
+        // 2) doplnit do limitu, ale rozloženě do více snímků (jinak to sekne)
+        int needed = Mathf.Min(maxActiveCookies - activeCookies.Count - queuedSpawns, maxSpawnPerCheck);
+        if (needed > 0) queuedSpawns += needed;
+        if (queuedSpawns > 0 && !spawning) StartCoroutine(SpawnRoutine());
+    }
 
-var cookie = Instantiate(
-    cs.cookiePrefab,
-    spawnPos,
-    cookieRotation
-);
+    private IEnumerator SpawnRoutine()
+    {
+        spawning = true;
+        while (queuedSpawns > 0 && isSystemActive)
+        {
+            for (int i = 0; i < spawnPerFrame && queuedSpawns > 0; i++)
+            {
+                queuedSpawns--;
+                if (player == null || !TryGetGroundPosition(out Vector3 groundPos)) continue;
+
+                var cookie = Instantiate(cs.cookiePrefab, groundPos + Vector3.up * dropHeight,
+                    Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
                 cookie.SetActive(true);
-                cs.RegisterLod(cookie);   // ← daleko jen válec, model až zblízka
+                cs.RegisterLod(cookie);   // daleko jen válec, model až zblízka
                 activeCookies.Add(cookie);
                 StartCoroutine(SettleRoutine(cookie, groundPos.y));
             }
+            yield return null;
         }
+        spawning = false;
     }
 
     /// <summary>Nechá sušenku spadnout, pak ji zmrazí a ohlídá, aby nebyla pod povrchem.</summary>
@@ -130,7 +136,7 @@ var cookie = Instantiate(
             rb.angularVelocity = Vector3.zero;
             rb.solverIterations = cs.solverIterations;
             rb.solverVelocityIterations = 1;
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic; // proti propadnutí
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative; // proti propadnutí, levnější
         }
 
         yield return new WaitForSeconds(settleSeconds);
@@ -164,6 +170,7 @@ var cookie = Instantiate(
         {
             rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
+            rb.collisionDetectionMode = CollisionDetectionMode.Discrete;
             rb.isKinematic = true;
         }
     }
