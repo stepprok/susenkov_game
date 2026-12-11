@@ -28,6 +28,8 @@ public class MainMenuManager : MonoBehaviour
     private Text accountButtonText;
 
     private static string SavePath => PlayerProfile.SavePath;
+    // i samotná záloha (.bak) se počítá, ať jde pokračovat, i když se hlavní soubor poškodil
+    private static bool HasAnySave => File.Exists(SavePath) || File.Exists(SavePath + ".bak");
 
     private void Start()
 {
@@ -57,7 +59,7 @@ public class MainMenuManager : MonoBehaviour
 
     public void RefreshContinueButton()
     {
-        if (continueButton != null) continueButton.SetActive(File.Exists(SavePath));
+        if (continueButton != null) continueButton.SetActive(HasAnySave);
         if (accountButtonText != null)
             accountButtonText.text = PlayerProfile.IsSet ? PlayerProfile.Nickname.ToUpperInvariant() : "PŘIHLÁSIT SE";
     }
@@ -74,14 +76,15 @@ public class MainMenuManager : MonoBehaviour
     {
         if (!CheckAccount()) return;
         SaveManager.LoadOnStart = false;
-        if (File.Exists(SavePath)) File.Delete(SavePath);   // smaže jen save aktuálního účtu
+        SaveManager.NewGameRequested = true;
+        SaveManager.ArchiveSave();   // starý save se nemaže, přesune se do Data/Archiv
         LoadGameScene();
     }
 
     public void ContinueGame()
     {
         if (!CheckAccount()) return;
-        if (!File.Exists(SavePath)) return;
+        if (!HasAnySave) return;
         SaveManager.LoadOnStart = true;
         LoadGameScene();
     }
