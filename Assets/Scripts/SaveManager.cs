@@ -51,6 +51,9 @@ public class SaveManager : MonoBehaviour
     /// Nastav na true v hlavním menu u tlačítka "Pokračovat", než načteš scénu hry.
     public static bool LoadOnStart = false;
 
+    /// Nastaví MainMenuManager.PlayGame ("Nová hra"). Jen tehdy se smí začít od nuly, i když save existuje.
+    public static bool NewGameRequested = false;
+
     [Header("Reference")]
     public Transform player;
     public BusStopManager busManager;
@@ -85,8 +88,11 @@ public class SaveManager : MonoBehaviour
         Log("Aktivní. Profil: " + (PlayerProfile.IsSet ? PlayerProfile.Provider + "/" + PlayerProfile.Nickname : "host")
             + "  |  soubor: " + FilePath + "  |  existuje: " + HasSave);
 
-        if (LoadOnStart && HasSave) StartCoroutine(LoadNextFrame());
-        else LoadOnStart = false;
+        // POJISTKA: save existuje a nikdo vědomě nezačal novou hru (např. scéna spuštěná přímo
+        // v editoru) -> načíst, jinak by ho autosave přepsal prázdnou hrou.
+        if (HasSave && (LoadOnStart || !NewGameRequested)) StartCoroutine(LoadNextFrame());
+        LoadOnStart = false;
+        NewGameRequested = false;
 
         if (autosaveInterval > 0f)
             InvokeRepeating(nameof(Save), autosaveInterval, autosaveInterval);
@@ -256,6 +262,14 @@ public class SaveManager : MonoBehaviour
             string path = FilePath;
             Directory.CreateDirectory(Path.GetDirectoryName(path));
 
+            // POJISTKA: existující save, který nejde přečíst, se nikdy nepřepíše bez kopie
+            if (File.Exists(path) && ReadFile(path) == null)
+            {
+                string broken = path + ".broken-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                File.Copy(path, broken, true);
+                Debug.LogWarning("[Save] Save nešel přečíst, zkopírován do " + broken + " (nic se neztratí).");
+            }
+
             // zapíše se do .tmp a pak přejmenuje, aby se save nepoškodil při pádu
             string tmp = path + ".tmp";
             File.WriteAllBytes(tmp, SaveFile.Pack(d));   // šifrovaně
@@ -353,18 +367,50 @@ public class SaveManager : MonoBehaviour
         return true;
     }
 
-    public void DeleteSave()
+    /// <summary>"Smazání" savu: soubor se nemaže, jen přesune do Data/Archiv (jde ho vrátit).</summary>
+    public void DeleteSave() => ArchiveSave();
+
+    public static void ArchiveSave()
     {
         try
         {
-            if (File.Exists(FilePath)) File.Delete(FilePath);
-            if (File.Exists(BackupPath)) File.Delete(BackupPath);
+            string path = PlayerProfile.SavePath;
+            string dir = Path.Combine(PlayerProfile.DataFolder, "Archiv");
+            string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            foreach (var f in new[] { path, path + ".bak" })
+            {
+                if (!File.Exists(f)) continue;
+                Directory.CreateDirectory(dir);
+                File.Move(f, Path.Combine(dir, Path.GetFileName(f) + "." + stamp));
+            }
+            Debug.Log("[Save] Starý save přesunut do " + dir);
         }
-        catch (Exception e) { Debug.LogError("[Save] Smazání selhalo: " + e.Message); }
+        catch (Exception e) { Debug.LogError("[Save] Archivace selhala: " + e.Message); }
     }
 
     // ------------------------------------------------ PRO TESTOVÁNÍ (pravý klik na komponentu v inspektoru)
     [ContextMenu("Uložit teď")] void CtxSave() => Save();
+
+    /// <summary>Převede save na nové jméno účtu (GitHub přejmenování), ať progres nezmizí.</summary>
+    public static void MigrateProfile(string oldNick, string oldProvider, string newNick, string newProvider)
+    {
+        try
+        {
+            string savedNick = PlayerProfile.Nickname, savedProv = PlayerProfile.Provider;
+            PlayerProfile.Nickname = oldNick; PlayerProfile.Provider = oldProvider;
+            string oldPath = PlayerProfile.SavePath;
+            SaveData d = File.Exists(oldPath) ? SaveFile.Read(oldPath) : null;
+            PlayerProfile.Nickname = newNick; PlayerProfile.Provider = newProvider;
+            string newPath = PlayerProfile.SavePath;
+            if (d != null && !File.Exists(newPath))
+            {
+                File.WriteAllBytes(newPath, SaveFile.Pack(d)); // zašifrovat pod novým jménem
+                Debug.Log("[Save] Save převeden na nové jméno: " + newPath + " (starý zůstává jako záloha)");
+            }
+            PlayerProfile.Nickname = savedNick; PlayerProfile.Provider = savedProv;
+        }
+        catch (Exception e) { Debug.LogError("[Save] Převod savu selhal: " + e.Message); }
+    }
     [ContextMenu("Načíst ze souboru")] void CtxLoad() { ImportPlainJson(); Load(); }
     [ContextMenu("Otevřít složku Data")] void CtxOpenFolder() => PlayerProfile.OpenDataFolder();
 
