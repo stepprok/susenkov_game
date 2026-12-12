@@ -22,6 +22,9 @@ public class InventoryManager : MonoBehaviour
     [Header("Seznam položek")]
     public List<string> items = new List<string>();
 
+    [Tooltip("Zapnuto = po stisku I se uvolni mys (klikani na okynka). Vypnuto = mys zustane zamcena, kurzor se uvolni jen po dobu drzeni Left Alt.")]
+    public bool freeCursorWhenOpen = false;
+
     private bool isUIOpen = false;
     private int selectedIndex = 0;
 
@@ -42,6 +45,14 @@ public class InventoryManager : MonoBehaviour
         if (Keyboard.current != null && Keyboard.current.iKey.wasPressedThisFrame)
         {
             ToggleInventory();
+        }
+
+        // mys se pri otevrenem batohu nehybe, dokud nedrzis Left Alt
+        if (isUIOpen && !freeCursorWhenOpen && Keyboard.current != null)
+        {
+            bool free = Keyboard.current.leftAltKey.isPressed;
+            Cursor.lockState = free ? CursorLockMode.None : CursorLockMode.Locked;
+            Cursor.visible = free;
         }
 
         if (isUIOpen && items.Count > 0)
@@ -98,8 +109,9 @@ public class InventoryManager : MonoBehaviour
 
         if (inventoryUI != null) inventoryUI.SetActive(isUIOpen);
 
-        Cursor.lockState = isUIOpen ? CursorLockMode.None : CursorLockMode.Locked;
-        Cursor.visible = isUIOpen;
+        bool freeCursor = isUIOpen && freeCursorWhenOpen;
+        Cursor.lockState = freeCursor ? CursorLockMode.None : CursorLockMode.Locked;
+        Cursor.visible = freeCursor;
 
         if (isUIOpen)
         {

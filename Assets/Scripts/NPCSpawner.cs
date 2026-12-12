@@ -134,6 +134,9 @@ public class NPCSpawner : MonoBehaviour
                     GameObject prefab = npcPrefabs[Random.Range(0, npcPrefabs.Length)];
                     if (prefab == null) continue;
                     GameObject npc = Instantiate(prefab, spawnPos, Quaternion.Euler(0, Random.Range(0f, 360f), 0));
+                    NPCWander wander = npc.GetComponent<NPCWander>();
+                    if (wander == null) wander = npc.AddComponent<NPCWander>();
+                    wander.groundMask = groundMask;
                     activeNPCs.Add(npc);
                     failedTries = 0;
                 }
@@ -171,6 +174,10 @@ public class NPCSpawner : MonoBehaviour
             return false;
 
         if (Mathf.Abs(hit.point.y - pp.y) > maxHeightDiff)
+            return false;
+
+        // na řece (ani těsně u ní) se nespawnuje
+        if (NPCWander.IsRiver(hit.point))
             return false;
 
         if (avoidSpawnInView && cam != null)

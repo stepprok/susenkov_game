@@ -32,6 +32,10 @@ public class HouseEntrySystem : MonoBehaviour
     /// <summary>Je hráč právě v interiéru?</summary>
     public static bool IsInside => Instance != null && Instance.currentHouse != null;
 
+    /// <summary>Aktuální interiér (pro mise).</summary>
+    public GameObject CurrentInterior => currentInterior;
+    public Transform CurrentExit => interiorExit;
+
     /// <summary>Vyvolá se po vstupu do domu / po odchodu ven.</summary>
     public static event System.Action<EnterableHouse> OnEnteredHouse, OnExitedHouse;
 
@@ -302,6 +306,9 @@ public class HouseEntrySystem : MonoBehaviour
         Vector3 spawn = BuildInterior(house, out Quaternion spawnRot);
         Teleport(spawn, spawnRot);
 
+        // vygeneruj úkol + odměnu v interiéru
+        HouseInteriorMission.Begin(house, currentInterior, interiorExit);
+
         OnEnteredHouse?.Invoke(house);
         yield return Fade(0f);
         busy = false;
@@ -314,6 +321,7 @@ public class HouseEntrySystem : MonoBehaviour
         yield return Fade(1f);
 
         var house = currentHouse;
+        HouseInteriorMission.End();
         Teleport(returnPos, returnRot);
         if (currentInterior != null) Destroy(currentInterior);
         currentInterior = null;
@@ -359,10 +367,11 @@ public class HouseEntrySystem : MonoBehaviour
             return interiorExit.position;
         }
 
-        currentInterior = BuildPlaceholderRoom(house);
-        interiorExit = currentInterior.transform.Find("ExitDoor");
+        var built = HouseInteriorBuilder.Build(house.HouseType, interiorOrigin, house.HouseId);
+        currentInterior = built.root;
+        interiorExit = built.exitDoor != null ? built.exitDoor : currentInterior.transform;
         spawnRot = Quaternion.identity;
-        return interiorExit.position + new Vector3(0f, 0.1f, 1.5f);
+        return interiorExit.position + new Vector3(0f, 0.1f, 1.2f);
     }
 
     static Transform FindDeep(Transform t, string name)
@@ -401,7 +410,7 @@ public class HouseEntrySystem : MonoBehaviour
         label.transform.SetParent(root.transform, false);
         label.transform.localPosition = new Vector3(0, 2f, d / 2 - 0.15f);
         label.transform.localRotation = Quaternion.identity;
-        label.text = $"Interiér ({house.HouseType}) – připravujeme";
+        label.text = $"Dům ({house.HouseType}) – splň úkol nahoře";
         label.fontSize = 3; label.alignment = TextAlignmentOptions.Center; label.color = new Color(0.2f, 0.15f, 0.1f);
         label.rectTransform.sizeDelta = new Vector2(8, 2);
 

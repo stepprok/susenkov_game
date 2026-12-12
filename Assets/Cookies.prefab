@@ -15,6 +15,7 @@ GameObject:
   - component: {fileID: 8590806896666609469}
   - component: {fileID: 6351592671182817934}
   - component: {fileID: 7616632446398871358}
+  - component: {fileID: 4099787084282067964}
   m_Layer: 3
   m_Name: Cookies
   m_TagString: Cookie
@@ -173,3 +174,21 @@ MonoBehaviour:
   outlineColor: {r: 1, g: 0.85, b: 0.2, a: 1}
   outlineWidth: 0.02
   lookDistance: 6
+  tint: 0.35
+  reachMargin: 0.3
+--- !u!114 &4099787084282067964
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4023329042194076852}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a5f6cb3dc088ba94e93a2dac9e92607f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CookieSink
+  fallGravity: 9.81
+  sinkSpeed: 0.6
+  explodeDepth: 0.8
+  particles: 14

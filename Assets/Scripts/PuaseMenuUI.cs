@@ -150,12 +150,17 @@ public class PauseMenuUI : MonoBehaviour
         if (enter) actions[selected]?.Invoke();
     }
 
+    private void LateUpdate()
+    {
+        // Až po FirstPersonController.Update – jinak FPC kurzor znovu zamkne
+        if (IsPaused || SettingsManager.IsOpen)
+            ForceFreeCursor();
+    }
+
     private static void ForceFreeCursor()
     {
-        if (Cursor.lockState != CursorLockMode.None)
-            Cursor.lockState = CursorLockMode.None;
-        if (!Cursor.visible)
-            Cursor.visible = true;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
     }
 
     private void Open()
@@ -275,7 +280,7 @@ public class PauseMenuUI : MonoBehaviour
         canvasGo.transform.SetParent(transform, false);
         var canvas = canvasGo.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 300;
+        canvas.sortingOrder = 900;
         var scaler = canvasGo.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920, 1080);

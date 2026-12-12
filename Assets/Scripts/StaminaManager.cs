@@ -24,7 +24,8 @@ public class StaminaSystem : MonoBehaviour
     public bool IsExhausted { get; private set; }
 
     /// <summary>InputManager.sprint uses this: false while exhausted.</summary>
-    public bool CanSprint => !IsExhausted && Current > 0f;
+    // Vydrz je vypnuta: hrac muze behat porad (nic se neubira, nikdy neni vycerpany).
+    public bool CanSprint => true;
 
     private FirstPersonController fpc;
     private float regenTimer;
@@ -45,6 +46,10 @@ public class StaminaSystem : MonoBehaviour
 
     private void Update()
     {
+        Current = maxStamina;
+        IsExhausted = false;
+        return;
+#pragma warning disable CS0162
         float dt = Time.deltaTime;
 
         if (IsSprinting() && CanSprint)
@@ -68,6 +73,7 @@ public class StaminaSystem : MonoBehaviour
         }
     }
 
+#pragma warning restore CS0162
     private bool IsSprinting()
     {
         if (!fpc.isGrounded || fpc.isInWater) return false;

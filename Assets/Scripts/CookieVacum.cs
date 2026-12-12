@@ -24,6 +24,10 @@ public class CookieVacuum : MonoBehaviour
     private Camera cachedCam;
     private float cosCone;
 
+    // susenky, kterym vysavac vypnul fyziku - po pusteni LMB se jim vrati (jinak by zustaly viset ve vzduchu)
+    private readonly List<Rigidbody> frozen = new List<Rigidbody>();
+    private static readonly RaycastHit[] losBuf = new RaycastHit[16];
+
     public bool IsEquipped => equipped;
 
     private void Awake()
@@ -38,7 +42,7 @@ public class CookieVacuum : MonoBehaviour
     private void Update()
     {
         var um = UpgradeManager.Instance;
-        if (um == null || !um.HasVacuum) { if (equipped) SetEquipped(false); return; }
+        if (um == null || !um.HasVacuum) { if (equipped) SetEquipped(false); ReleaseFrozen(); return; }
         if (Keyboard.current == null) return;
 
         bool playing = Cursor.lockState == CursorLockMode.Locked && Time.timeScale > 0f;
@@ -47,7 +51,7 @@ public class CookieVacuum : MonoBehaviour
         if (!equipped || model == null) return;
 
         bool sucking = playing && Mouse.current != null && Mouse.current.leftButton.isPressed;
-        if (!sucking) { rainedThisHold = false; model.localPosition = modelLocalPos; return; }
+        if (!sucking) { rainedThisHold = false; model.localPosition = modelLocalPos; ReleaseFrozen(); return; }
 
         model.localPosition = modelLocalPos + Random.insideUnitSphere * 0.004f; // vibrace
         Suck();
@@ -56,6 +60,7 @@ public class CookieVacuum : MonoBehaviour
     private void SetEquipped(bool value)
     {
         equipped = value;
+        if (!equipped) ReleaseFrozen();
         if (equipped && model == null) BuildModel();
         if (model != null) model.gameObject.SetActive(equipped);
     }
@@ -86,8 +91,11 @@ public class CookieVacuum : MonoBehaviour
             float dist = Mathf.Sqrt(distSq);
             if (dist > 0.8f && Vector3.Dot(fwd, to) < cosCone * dist) continue;
 
+            // nevysavat pres zdi / ze zeme pod domy / z jinych mistnosti
+            if (!HasLineOfSight(origin, p, dist)) continue;
+
             var rb = p.CachedRb;
-            if (rb != null && !rb.isKinematic) rb.isKinematic = true;
+            if (rb != null && !rb.isKinematic) { rb.isKinematic = true; frozen.Add(rb); }
 
             float speed = pullSpeed * Mathf.Lerp(1.6f, 0.6f, dist / range);
             p.transform.position = Vector3.MoveTowards(p.transform.position, origin, speed * dt);
@@ -100,6 +108,43 @@ public class CookieVacuum : MonoBehaviour
         }
     }
 
+
+    /// <summary>Vrati fyziku susenkam, ktere vysavac drive "zamrazil" (aby nezustaly viset ve vzduchu).</summary>
+    private void ReleaseFrozen()
+    {
+        if (frozen.Count == 0) return;
+        for (int i = 0; i < frozen.Count; i++)
+        {
+            var rb = frozen[i];
+            if (rb == null) continue;
+            rb.isKinematic = false;
+            rb.WakeUp();
+        }
+        frozen.Clear();
+    }
+
+    private void OnDisable() { ReleaseFrozen(); }
+
+    /// <summary>True, kdyz mezi tryskou a susenkou neni pevna prekazka (zed, dum, terén).</summary>
+    private bool HasLineOfSight(Vector3 origin, ItemPickup target, float dist)
+    {
+        Vector3 to = target.transform.position - origin;
+        if (dist < 0.3f) return true;
+        Vector3 dir = to / dist;
+
+        int n = Physics.RaycastNonAlloc(origin, dir, losBuf, dist - 0.15f, ~0, QueryTriggerInteraction.Ignore);
+        Transform playerRoot = transform.root;
+        for (int i = 0; i < n; i++)
+        {
+            var c = losBuf[i].collider;
+            if (c == null || c.isTrigger) continue;
+            if (c.GetComponentInParent<ItemPickup>() != null) continue;      // jina susenka nevadi
+            if (c.transform.root == playerRoot) continue;                    // hrac sam
+            if (c.GetComponentInParent<CharacterController>() != null) continue;
+            return false;
+        }
+        return true;
+    }
 
     private void BuildModel()
     {

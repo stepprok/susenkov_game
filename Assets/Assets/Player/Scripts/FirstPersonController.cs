@@ -45,6 +45,7 @@ namespace EasyPeasyFirstPersonController
         private float tiltVelocity;
         private bool wasRising;
         private bool wasCrouching;
+        private bool cursorFreedByMe;   // myš uvolnil tenhle skript (pauza, batoh, nastavení)
 
         public PlayerBaseState CurrentState { get => currentState; set => currentState = value; }
 
@@ -130,40 +131,33 @@ namespace EasyPeasyFirstPersonController
 
         private void Update()
         {
+            // Pauza / batoh: žádný pohyb ani otáčení myší, kurzor nech volný
+            if (PauseMenuUI.IsPaused || IsUiBlocking())
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                cursorFreedByMe = true;
+                return;
+            }
+
+            // po zavření pauzy / batohu zase zamknout
+            if (cursorFreedByMe)
+            {
+                // pokud pod pauzou zůstal otevřený Metalšrot, myš patří dál jemu
+                if (!StallManager.IsOpen) Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+                cursorFreedByMe = false;
+            }
+
+            // Myš uvolnilo jiné okno (překupník, obchod, Metalšrot...):
+            // nechat ji být, dokud ji okno samo zase nezamkne. Hráč mezitím stojí.
+            if (StallManager.IsOpen || Cursor.lockState != CursorLockMode.Locked)
+                return;
+
             if (currentLedgeCooldown > 0)
                 currentLedgeCooldown -= Time.deltaTime;
 
             isGrounded = characterController.isGrounded || Physics.CheckSphere(groundCheck.position, characterController.radius * 0.9f, groundMask, QueryTriggerInteraction.Ignore);
-
-            // Batoh otevřený → žádný pohyb ani otáčení kamery, kurzor volný pro klikání
-            if (IsInventoryOpen())
-            {
-                currentVelocity = Vector3.zero;
-                moveDirection.x = 0f;
-                moveDirection.z = 0f;
-                // jen gravitační dosednutí, ať neskočí do vzduchu
-                if (!isGrounded)
-                {
-                    moveDirection.y -= gravity * Time.deltaTime;
-                    characterController.Move(new Vector3(0f, moveDirection.y, 0f) * Time.deltaTime);
-                }
-                else
-                {
-                    moveDirection.y = -2f;
-                }
-
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
-                UpdateVisuals();
-                return;
-            }
-
-            // Batoh zavřený → normální hra, kurzor zamčený
-            if (Cursor.lockState != CursorLockMode.Locked)
-            {
-                Cursor.lockState = CursorLockMode.Locked;
-                Cursor.visible = false;
-            }
 
             currentState.UpdateState();
             HandleSounds();
@@ -171,11 +165,12 @@ namespace EasyPeasyFirstPersonController
             UpdateVisuals();
         }
 
-        /// <summary>True, když je otevřený UI batoh / inventář.</summary>
-        private static bool IsInventoryOpen()
+        /// <summary>Batoh / jiné UI, které mají blokovat hru.</summary>
+        private static bool IsUiBlocking()
         {
-            var inv = InventoryManager.Instance;
-            return inv != null && inv.inventoryUI != null && inv.inventoryUI.activeSelf;
+            // batoh uz hru neblokuje (mys se ho nedotkne; Left Alt ji docasne uvolni)
+            if (SettingsManager.IsOpen) return true;
+            return false;
         }
 
         private void HandleSounds()

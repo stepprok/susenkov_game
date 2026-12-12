@@ -30,7 +30,7 @@ public class AccountManager : MonoBehaviour
 
     // přihlašovací panel
     private GameObject root;
-    private InputField nickInput;
+    private InputField nickInput, passInput;
     private Text statusText, currentText;
     private GameObject githubBtn, itchBtn, logoutBtn;
 
@@ -130,7 +130,7 @@ public class AccountManager : MonoBehaviour
         frame.AddComponent<Image>().color = accent;
         var frt = frame.GetComponent<RectTransform>();
         frt.anchorMin = frt.anchorMax = frt.pivot = new Vector2(0.5f, 0.5f);
-        frt.sizeDelta = new Vector2(780, 840);
+        frt.sizeDelta = new Vector2(780, 1020);
 
         var panel = New("Panel", frame.transform);
         panel.AddComponent<Image>().color = Dark;
@@ -141,31 +141,47 @@ public class AccountManager : MonoBehaviour
 
         var vl = panel.AddComponent<VerticalLayoutGroup>();
         vl.padding = new RectOffset(40, 40, 30, 30);
-        vl.spacing = 14;
+        vl.spacing = 10;
         vl.childAlignment = TextAnchor.UpperCenter;
         vl.childControlWidth = true;
         vl.childControlHeight = true;
         vl.childForceExpandWidth = true;
         vl.childForceExpandHeight = false;
 
-        var title = Label(panel.transform, "ÚČET", 54, TextAnchor.MiddleCenter, accent, 80);
+        var title = Label(panel.transform, "ÚČET", 54, TextAnchor.MiddleCenter, accent, 70);
         title.fontStyle = FontStyle.Bold;
 
-        currentText = Label(panel.transform, "", 28, TextAnchor.MiddleCenter, Color.white, 50);
+        currentText = Label(panel.transform, "", 28, TextAnchor.MiddleCenter, Color.white, 40);
 
-        Label(panel.transform, "Přezdívka (3 až 16 znaků)", 24, TextAnchor.MiddleLeft, Grey, 34);
-        nickInput = MakeInput(panel.transform, 70);
-        MakeButton(panel.transform, "HRÁT POD PŘEZDÍVKOU", accent, Dark, 70, PlayWithNickname);
+        Label(panel.transform, "Jméno / přezdívka (3 až 16 znaků)", 24, TextAnchor.MiddleLeft, Grey, 30);
+        nickInput = MakeInput(panel.transform, 62);
 
-        Label(panel.transform, "nebo se přihlas", 22, TextAnchor.MiddleCenter, Grey, 36);
+        Label(panel.transform, "Heslo (jen pro účet, aspoň 4 znaky)", 24, TextAnchor.MiddleLeft, Grey, 30);
+        passInput = MakeInput(panel.transform, 62);
+        passInput.characterLimit = 32;
+        passInput.contentType = InputField.ContentType.Password;
+        ((Text)passInput.placeholder).text = "Heslo";
 
-        githubBtn = MakeButton(panel.transform, "PŘIHLÁSIT PŘES GITHUB", new Color(0.20f, 0.22f, 0.30f), Color.white, 66, LoginGitHub);
-        itchBtn = MakeButton(panel.transform, "PŘIHLÁSIT PŘES ITCH.IO", new Color(0.98f, 0.36f, 0.36f), Color.white, 66, LoginItch);
+        var row = New("AccountRow", panel.transform);
+        Height(row, 64);
+        var hl = row.AddComponent<HorizontalLayoutGroup>();
+        hl.spacing = 12;
+        hl.childControlWidth = true; hl.childControlHeight = true;
+        hl.childForceExpandWidth = true; hl.childForceExpandHeight = true;
+        MakeButton(row.transform, "PŘIHLÁSIT", accent, Dark, 64, LoginAccount);
+        MakeButton(row.transform, "VYTVOŘIT ÚČET", accent, Dark, 64, RegisterAccount);
 
-        statusText = Label(panel.transform, "", 24, TextAnchor.MiddleCenter, Grey, 100);
+        MakeButton(panel.transform, "HRÁT BEZ HESLA POD PŘEZDÍVKOU", new Color(0.20f, 0.22f, 0.30f), Color.white, 58, PlayWithNickname);
 
-        logoutBtn = MakeButton(panel.transform, "ODHLÁSIT", new Color(0.20f, 0.22f, 0.30f), Color.white, 60, Logout);
-        MakeButton(panel.transform, "ZAVŘÍT", new Color(0.20f, 0.22f, 0.30f), Color.white, 60, ClosePanel);
+        Label(panel.transform, "nebo se přihlas", 22, TextAnchor.MiddleCenter, Grey, 28);
+
+        githubBtn = MakeButton(panel.transform, "PŘIHLÁSIT PŘES GITHUB", new Color(0.20f, 0.22f, 0.30f), Color.white, 58, LoginGitHub);
+        itchBtn = MakeButton(panel.transform, "PŘIHLÁSIT PŘES ITCH.IO", new Color(0.98f, 0.36f, 0.36f), Color.white, 58, LoginItch);
+
+        statusText = Label(panel.transform, "", 24, TextAnchor.MiddleCenter, Grey, 70);
+
+        logoutBtn = MakeButton(panel.transform, "ODHLÁSIT", new Color(0.20f, 0.22f, 0.30f), Color.white, 52, Logout);
+        MakeButton(panel.transform, "ZAVŘÍT", new Color(0.20f, 0.22f, 0.30f), Color.white, 52, ClosePanel);
 
         root.SetActive(false);
 
@@ -422,7 +438,7 @@ BuildCorner(canvasGO.transform);
 
     string BuildProfileText(SaveData d)
     {
-        string head = "Účet:  " + PlayerProfile.Provider + "\n\n";
+        string head = "Účet:  " + ProviderName() + "\n\n";
         if (d == null)
             return head + "Zatím žádný uložený postup.\nZačni hrát a postup se uloží pod tímto účtem.";
 
@@ -527,7 +543,7 @@ BuildCorner(canvasGO.transform);
     void Refresh()
     {
         currentText.text = PlayerProfile.IsSet
-            ? "Hraješ jako:  " + PlayerProfile.Nickname + "  (" + PlayerProfile.Provider + ")"
+            ? "Hraješ jako:  " + PlayerProfile.Nickname + "  (" + ProviderName() + ")"
             : "Nejsi přihlášen";
         currentText.color = PlayerProfile.IsSet ? accent : Grey;
         logoutBtn.SetActive(PlayerProfile.IsSet);
@@ -540,6 +556,7 @@ BuildCorner(canvasGO.transform);
     public void OpenPanel()
     {
         root.SetActive(true);
+        passInput.text = "";
         if (PlayerProfile.IsSet) nickInput.text = PlayerProfile.Nickname;
         Status("");
         Refresh();
@@ -556,15 +573,66 @@ BuildCorner(canvasGO.transform);
             Status("Přezdívka musí mít 3 až 16 znaků (písmena, čísla, _ a -).");
             return;
         }
+        if (LocalAccounts.Exists(n))
+        {
+            Status("Tohle jméno má účet s heslem. Zadej heslo a klikni na PŘIHLÁSIT.");
+            return;
+        }
+        StopLogin();
         PlayerProfile.Set(PlayerProfile.Sanitize(n), "local");
         Status("Přezdívka nastavena.");
         Refresh();
         ClosePanel();
     }
 
-    public void Logout()
+    // ================================================ ÚČET SE JMÉNEM A HESLEM
+    public void RegisterAccount()
+    {
+        string n = nickInput.text.Trim();
+        string error = LocalAccounts.Register(n, passInput.text);
+        if (error != null) { Status(error); return; }
+
+        // postup nahraný dřív jen pod přezdívkou se převezme do nového účtu
+        string name = PlayerProfile.Sanitize(n);
+        SaveManager.MigrateProfile(name, "local", name, LocalAccounts.Provider);
+        SignIn(name);
+    }
+
+    public void LoginAccount()
+    {
+        string n = nickInput.text.Trim();
+        string error = LocalAccounts.Check(n, passInput.text);
+        if (error != null) { Status(error); return; }
+        SignIn(PlayerProfile.Sanitize(n));
+    }
+
+    void SignIn(string name)
+    {
+        StopLogin();
+        PlayerProfile.Set(name, LocalAccounts.Provider);
+        passInput.text = "";
+        Refresh();
+        ClosePanel();
+    }
+
+    // zruší rozběhnuté přihlašování přes GitHub / itch, ať později nepřepíše zvolený účet
+    void StopLogin()
     {
         if (running != null) StopCoroutine(running);
+        running = null;
+    }
+
+    static string ProviderName()
+    {
+        if (PlayerProfile.Provider == LocalAccounts.Provider) return "účet s heslem";
+        if (PlayerProfile.Provider == "local") return "jen přezdívka";
+        return PlayerProfile.Provider;
+    }
+
+    public void Logout()
+    {
+        StopLogin();
+        passInput.text = "";
         PlayerProfile.Logout();
         nickInput.text = "";
         Status("Odhlášeno.");
@@ -644,6 +712,7 @@ BuildCorner(canvasGO.transform);
             if (user == null || string.IsNullOrEmpty(user.login)) { Status("Neplatná odpověď GitHubu."); yield break; }
 
             PlayerProfile.Set(user.login, "github", user.id.ToString(), token, user.avatar_url);
+            DevAccess.OnGitHubVerified(user.login);   // developer menu (jen potvrzeny GitHub ucet)
             nickInput.text = user.login;
             Status("Přihlášen přes GitHub jako " + user.login);
             Refresh();
@@ -676,6 +745,7 @@ BuildCorner(canvasGO.transform);
                     if (PlayerProfile.Sanitize(user.login) != PlayerProfile.Sanitize(PlayerProfile.Nickname))
                         SaveManager.MigrateProfile(PlayerProfile.Nickname, "github", user.login, "github");
                     PlayerProfile.Set(user.login, "github", user.id.ToString(), PlayerProfile.Token, user.avatar_url);
+                    DevAccess.OnGitHubVerified(user.login);   // developer menu (jen potvrzeny GitHub ucet)
                 }
                 Refresh();
             }

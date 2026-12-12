@@ -234,7 +234,7 @@ public class UpgradeUI : MonoBehaviour
         lastMoney = money;
         lastVersion = um.Version;
 
-        moneyText.text = $"{money:F2} $";
+        moneyText.text = $"{MoneyFormat.Short(money)} $";
         progressText.text = $"{total % n} / {n} vylepšení do dalšího levelu";
 
         for (int i = 0; i < rows.Count; i++)
@@ -253,7 +253,7 @@ public class UpgradeUI : MonoBehaviour
             if (maxed) { row.price.text = "KOUPENO"; row.price.color = mutedColor; }
             else
             {
-                row.price.text = $"{um.GetCost(i):F2} $";
+                row.price.text = $"{MoneyFormat.Short(um.GetCost(i))} $";
                 row.price.color = !unlocked ? mutedColor : (money >= um.GetCost(i) ? goodColor : badColor);
             }
 

@@ -37,7 +37,6 @@ public class UpgradeManager : MonoBehaviour
         new UpgradeDef(UpgradeId.Backpack,   "Rozšíření batohu", 2f,   2f,   0),
         new UpgradeDef(UpgradeId.FastHands,  "Rychlé ruce",      5f,   2f,   5),
         new UpgradeDef(UpgradeId.BigHands,   "Větší ruce",       10f,  2.2f, 5),
-        new UpgradeDef(UpgradeId.Stamina,    "Výdrž",            8f,   1.8f, 10),
         new UpgradeDef(UpgradeId.Vacuum,     "Vysavač na sušenky", 500f, 1f, 1),
         new UpgradeDef(UpgradeId.Flashlight, "Svítilna",         50f,  1f,   1),
         new UpgradeDef(UpgradeId.Battery,    "Baterie",          10f,  1f,   0, true),

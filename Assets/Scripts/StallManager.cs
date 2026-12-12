@@ -30,17 +30,19 @@ public class StallManager : MonoBehaviour
 
     [Header("Ceny: třída předmětu (L1-L8 v ceníku)")]
     [Tooltip("Základní násobek podle třídy předmětu. Běžné věci = 1, vzácné víc.")]
-    public float[] itemTierFactors = { 1f, 1.3f, 1.8f, 2.5f, 3.5f, 5f, 7f, 10f };
-    public float tierGrowthAfterLast = 1.4f;
+    // Hodnoty jsou natvrdo v kodu (ne v inspektoru) - stare hodnoty ulozene ve scene davaly absurdni ceny.
+    [System.NonSerialized] public float[] itemTierFactors = { 1f, 1.3f, 1.8f, 2.5f, 3.5f, 5f, 7f, 10f };
+    [System.NonSerialized] public float tierGrowthAfterLast = 1.4f;
 
     [Header("Ceny: růst podle levelu hráče (LevelManager)")]
     public bool scaleWithPlayerLevel = true;
     [Tooltip("Level 1 = 1$, level 2 = 1.5$, level 3 = 3$ ... pro nejběžnější věc")]
-    public float[] playerLevelMultipliers = { 1f, 1.5f, 3f, 5f, 8f, 12f, 20f, 35f };
-    public float growthAfterLast = 1.7f;
+    [System.NonSerialized] public float[] playerLevelMultipliers = { 1f, 1.3f, 1.6f, 1.9f, 2.1f, 2.3f, 2.5f, 2.7f };
+    [Tooltip("Po poslednim levelu v tabulce roste cena jen linearne: o tolik nasobku za level.")]
+    [System.NonSerialized] public float growthAfterLast = 0.15f;
 
     [Tooltip("Ruční bonus navíc (1 = žádný)")]
-    public float priceMultiplier = 1f;
+    [System.NonSerialized] public float priceMultiplier = 1f;
 
     [Header("Ceník (automaticky se naplní, když je prázdný)")]
     public List<StallItemPrice> priceList = new List<StallItemPrice>();
@@ -155,8 +157,9 @@ public class StallManager : MonoBehaviour
         if (!scaleWithPlayerLevel || playerLevelMultipliers == null || playerLevelMultipliers.Length == 0) return 1f;
         int n = playerLevelMultipliers.Length;
         int lv = Mathf.Max(1, PlayerLevel);
+        // za tabulkou uz jen linearni rust (drive 1.7^level => ceny v bilionech)
         return lv <= n ? playerLevelMultipliers[lv - 1]
-                       : playerLevelMultipliers[n - 1] * Mathf.Pow(growthAfterLast, lv - n);
+                       : playerLevelMultipliers[n - 1] + growthAfterLast * (lv - n);
     }
 
     public float PriceForLevel(int tier)
@@ -206,7 +209,7 @@ public class StallManager : MonoBehaviour
         return def.customPrice > 0f ? def.customPrice * priceMultiplier : PriceForLevel(level);
     }
 
-    private static string Money(float v) => v < 0.1f ? v.ToString("F3") : v.ToString("F2");
+    private static string Money(float v) => MoneyFormat.Short(v);
 
     public void OpenStall()
     {

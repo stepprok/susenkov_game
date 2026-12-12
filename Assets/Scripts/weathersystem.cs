@@ -451,6 +451,9 @@ public class WeatherSystem : MonoBehaviour
     {
         if (!controlSky || skyMat == null) return;
 
+        // ClockSystem si mohl udělat vlastní kopii oblohy a nasadit ji místo naší
+        if (RenderSettings.skybox != skyMat) RenderSettings.skybox = skyMat;
+
         // den/noc: jas z hodin (stejná křivka jako dřív v ClockSystem), bez hodin podle výšky slunce
         float day = ClockSystem.Instance != null ? ClockSystem.Instance.SkyDayFactor : daylight;
         float night = 1f - Mathf.Clamp01(day);

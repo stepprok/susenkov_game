@@ -218,7 +218,7 @@ public class BackpackUI : MonoBehaviour
 
     private void Refresh(InventoryManager inv)
     {
-        moneyText.text = $"{inv.money:F2} $";
+        moneyText.text = $"{MoneyFormat.Short(inv.money)} $";
         capacityText.text = $"{inv.items.Count}/{inv.capacity}";
         float m = StockMarket.Multiplier;
         string mc = m >= 1f ? "#7CD48A" : "#FF6B5A";
@@ -290,7 +290,7 @@ public class BackpackUI : MonoBehaviour
         gridRt.anchoredPosition = new Vector2(gridRt.anchoredPosition.x, Mathf.Clamp(off, 0f, max));
     }
 
-    private static string Money(float v) => v < 0.1f ? v.ToString("F3") : v.ToString("F2");
+    private static string Money(float v) => MoneyFormat.Short(v);
 
     private static Color ColorFor(string item)
     {

@@ -6,12 +6,17 @@ using UnityEngine;
 public static class PlayerProfile
 {
     public static string Nickname = "";
-    public static string Provider = "local";   // local / github / itch
+    public static string Provider = "local";   // local (jen přezdívka) / ucet (jméno + heslo) / github / itch
     public static string ExternalId = "";
     public static string Token = "";           // jen GitHub
     public static string AvatarUrl = "";
 
     public static bool IsSet => !string.IsNullOrEmpty(Nickname);
+
+    // Profil se načte hned po spuštění, i když pustíš v editoru rovnou scénu hry
+    // (jinak by se postup uložil jako "guest" místo pod přezdívkou).
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void LoadOnLaunch() => LoadLast();
 
     public static string Sanitize(string s)
     {

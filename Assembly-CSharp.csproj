@@ -61,6 +61,7 @@
     <Compile Include="Assets\Scripts\StallManager.cs" />
     <Compile Include="Assets\Scripts\PlayerAnimController.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\EnvMapAnimator.cs" />
+    <Compile Include="Assets\Scripts\MoneyFormat.cs" />
     <Compile Include="Assets\Scripts\UpgradeUI.cs" />
     <Compile Include="Assets\Scripts\NPCWander.cs" />
     <Compile Include="Assets\Assets\People\CityPeople\Demo_Scenes\Scripts-construction\SwapAndToolController.cs" />
@@ -79,8 +80,10 @@
     <Compile Include="Assets\MapNavMeshData.cs" />
     <Compile Include="Assets\Assets\Player\Scripts\States\PlayerGroundedState.cs" />
     <Compile Include="Assets\Scripts\MachineFountain.cs" />
+    <Compile Include="Assets\Scripts\HouseInteriorMission.cs" />
     <Compile Include="Assets\Scripts\NPCSpawner.cs" />
     <Compile Include="Assets\Scripts\BusStopManager.cs" />
+    <Compile Include="Assets\Scripts\LocalAccounts.cs" />
     <Compile Include="Assets\Assets\Player\Scripts\PlayerBaseState.cs" />
     <Compile Include="Assets\TutorialInfo\Readme.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_ExampleScript_01.cs" />
@@ -88,13 +91,16 @@
     <Compile Include="Assets\Scripts\HouseEntrySystem.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\VertexShakeB.cs" />
     <Compile Include="Assets\Scripts\HouseLod.cs" />
+    <Compile Include="Assets\Scripts\HouseParkourRun.cs" />
     <Compile Include="Assets\Scripts\Teleporter.cs" />
     <Compile Include="Assets\EKstudio\LowPoly Factory Machine Pack Demo\Scripts\OpenLinkOnButtonClick.cs" />
     <Compile Include="Assets\Scripts\SaveManager.cs" />
+    <Compile Include="Assets\Scripts\UIInputFix.cs" />
     <Compile Include="Assets\Scripts\BusStopTrigger.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\VertexJitter.cs" />
     <Compile Include="Assets\Scripts\ItemPickup.cs" />
     <Compile Include="Assets\Assets\Player\Scripts\States\PlayerFallState.cs" />
+    <Compile Include="Assets\Scripts\DevMenu.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_UiFrameRateCounter.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\VertexZoom.cs" />
     <Compile Include="Assets\Assets\Player\Scripts\States\PlayerJumpingState.cs" />
@@ -130,6 +136,7 @@
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\Benchmark01.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TextMeshSpawner.cs" />
     <Compile Include="Assets\Scripts\Stall.cs" />
+    <Compile Include="Assets\Scripts\DevAccess.cs" />
     <Compile Include="Assets\Scripts\MainMenuManager.cs" />
     <Compile Include="Assets\Scripts\PuaseMenuUI.cs" />
     <Compile Include="Assets\Scripts\CookieSpawner.cs" />
@@ -143,6 +150,7 @@
     <Compile Include="Assets\Scripts\SettingsManager.cs" />
     <Compile Include="Assets\Scripts\SaveFile.cs" />
     <Compile Include="Assets\Scripts\CookieSpawnAni.cs" />
+    <Compile Include="Assets\Scripts\CookieSink.cs" />
     <Compile Include="Assets\Scripts\UpgradeManager.cs" />
     <Compile Include="Assets\Scripts\StockGraph.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\DropdownSample.cs" />
@@ -150,6 +158,7 @@
     <Compile Include="Assets\Scripts\EnterableHouse.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\ObjectSpin.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_PhoneNumberValidator.cs" />
+    <Compile Include="Assets\Scripts\Waterfall.cs" />
     <Compile Include="Assets\Scripts\CookieOutline.cs" />
     <Compile Include="Assets\Assets\People\CityPeople\Scripts\CityPeople.cs" />
     <Compile Include="Assets\Scripts\NPCTrader.cs" />
@@ -161,6 +170,7 @@
     <Compile Include="Assets\Assets\Player\Scripts\States\PlayerSwimmingState.cs" />
     <Compile Include="Assets\Scripts\BackpackBridge.cs" />
     <Compile Include="Assets\Scripts\DistanceRenderCulling.cs" />
+    <Compile Include="Assets\Scripts\HouseInteriorBuilder.cs" />
     <Compile Include="Assets\Assets\People\CityPeople\Demo_Scenes\Scripts\PackageExporterRefs.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TextMeshProFloatingText.cs" />
     <Compile Include="Assets\Scripts\AccountManager.cs" />

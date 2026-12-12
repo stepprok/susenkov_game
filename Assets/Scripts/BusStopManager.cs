@@ -138,8 +138,15 @@ public class BusStopManager : MonoBehaviour
 
     enum ZoneState { Open, LockedLevel, NeedBoat }
 
+    // level hrace se bere z LevelManageru (drive zustaval porad na 1)
+    void SyncLevel()
+    {
+        if (LevelManager.Instance != null) playerLevel = LevelManager.Instance.currentLevel;
+    }
+
     ZoneState GetZoneState(int zone)
     {
+        SyncLevel();
         if (playerLevel < RequiredLevel(zone)) return ZoneState.LockedLevel;
         int cur = CurrentZone();
         if (boatBetween2And3 && ((cur <= 2 && zone == 3) || (cur == 3 && zone <= 2)))
@@ -221,12 +228,7 @@ public class BusStopManager : MonoBehaviour
     // ================================================ UI V KÓDU
     void BuildUI()
     {
-        if (FindObjectOfType<EventSystem>() == null)
-        {
-            GameObject es = new GameObject("EventSystem");
-            es.AddComponent<EventSystem>();
-            es.AddComponent<StandaloneInputModule>();
-        }
+        UIInputFix.Ensure(); // spravny input modul pro mys (New Input System)
 
         GameObject canvasGO = new GameObject("BusCanvas");
         Canvas canvas = canvasGO.AddComponent<Canvas>();
