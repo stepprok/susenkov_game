@@ -218,6 +218,18 @@ public class QuestManager : MonoBehaviour
         PlaySfx(sfxQuestComplete, true);
         ShowToast("ÚKOL SPLNĚN", q.title, doneColor);
 
+        // peněžní odměna za úkol
+        float reward = RewardFor(q.id);
+        if (reward > 0f)
+        {
+            var inv = InventoryManager.Instance;
+            if (inv != null)
+            {
+                inv.AddMoney(reward);
+                StartCoroutine(DelayedToast(0.45f, "ODMĚNA", $"+{reward:0}$", accentColor));
+            }
+        }
+
         int idx = quests.IndexOf(q);
         if (idx >= 0 && idx + 1 < quests.Count)
         {
@@ -230,6 +242,21 @@ public class QuestManager : MonoBehaviour
             }
         }
         RefreshList();
+    }
+
+    /// <summary>Kolik peněz dostane hráč za splnění úkolu. Uprav si podle chuti.</summary>
+    private static float RewardFor(string id)
+    {
+        switch (id)
+        {
+            case "cookies":  return 20f;
+            case "trade":    return 20f;
+            case "sell":     return 25f;
+            case "bus":      return 20f;
+            case "zone2":    return 50f;
+            case "factory":  return 100f;
+            default:         return 20f;
+        }
     }
 
     private IEnumerator DelayedToast(float delay, string title, string sub, Color c)

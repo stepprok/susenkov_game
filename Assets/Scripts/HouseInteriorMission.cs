@@ -255,19 +255,47 @@ public class HouseInteriorMission : MonoBehaviour
     }
 
     void SetupCookies(System.Random rng)
+{
+    goal = cookieTarget;
+    var spots = Spots();
+
+    // zkus najít normální prefab sušenky
+    GameObject prefab = null;
+    var spawner = FindFirstObjectByType<CookieSpawner>();
+    if (spawner != null && spawner.cookiePrefab != null)
+        prefab = spawner.cookiePrefab;
+    if (prefab == null)
+        prefab = Resources.Load<GameObject>("Cookie"); // případně uprav název v Resources
+
+    for (int i = 0; i < goal; i++)
     {
-        goal = cookieTarget;
-        var spots = Spots();
-        for (int i = 0; i < goal; i++)
+        Vector3 lp = spots[i % spots.Count] + Vector3.up * 0.15f;
+        GameObject go;
+
+        if (prefab != null)
         {
-            Vector3 lp = spots[i % spots.Count] + Vector3.up * 0.15f;
-            var go = Prim(PrimitiveType.Cylinder, "Cookie", room, lp, new Vector3(0.4f, 0.07f, 0.4f),
+            go = Instantiate(prefab, room);
+            go.transform.localPosition = lp;
+            go.transform.localRotation = Quaternion.Euler(0f, rng.Next(0, 360), 0f);
+            // ať se nepočítá do world cookie savu / progressu továrny
+            var pickup = go.GetComponent<ItemPickup>();
+            if (pickup != null) pickup.enabled = false; // sběr řeší HouseMissionPickup
+            // vypni Rigidbody fyziku (interiér)
+            var rb = go.GetComponent<Rigidbody>();
+            if (rb != null) { rb.isKinematic = true; rb.useGravity = false; }
+        }
+        else
+        {
+            // fallback na primitivum
+            go = Prim(PrimitiveType.Cylinder, "Cookie", room, lp, new Vector3(0.4f, 0.07f, 0.4f),
                 new Color(0.72f, 0.48f, 0.22f));
             go.transform.localRotation = Quaternion.Euler(90f, rng.Next(0, 360), 0f);
-            go.AddComponent<HouseMissionPickup>().Init(this, HouseMissionPickup.Kind.Cookie);
-            spawned.Add(go);
         }
+
+        go.AddComponent<HouseMissionPickup>().Init(this, HouseMissionPickup.Kind.Cookie);
+        spawned.Add(go);
     }
+}
 
     void SetupDishes(System.Random rng)
     {

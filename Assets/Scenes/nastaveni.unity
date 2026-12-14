@@ -1328,14 +1328,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: '::'
   startHour: 9.4
-  dayLengthMinutes: 20
+  dayLengthMinutes: 35
   speed: 1
   paused: 0
   startDay: 1
   use24Hour: 1
   controlLighting: 1
   sun: {fileID: 382881410}
-  moon: {fileID: 0}
+  moon: {fileID: 382881410}
   sunIntensity:
     serializedVersion: 2
     m_Curve:
@@ -1426,7 +1426,7 @@ MonoBehaviour:
     m_ColorSpace: -1
     m_NumColorKeys: 6
     m_NumAlphaKeys: 2
-  moonMaxIntensity: 0.12
+  moonMaxIntensity: 0.55
   moonColor: {r: 0.45, g: 0.55, b: 0.85, a: 1}
   ambientColor:
     serializedVersion: 2
@@ -2035,6 +2035,11 @@ PrefabInstance:
 --- !u!1 &416649441 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 503540679405297627, guid: df66623930f660f48adfd54b76b64c6f, type: 3}
+  m_PrefabInstance: {fileID: 416649440}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &416649442 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 5969654202371989013, guid: df66623930f660f48adfd54b76b64c6f, type: 3}
   m_PrefabInstance: {fileID: 416649440}
   m_PrefabAsset: {fileID: 0}
 --- !u!114 &416649443
@@ -11792,13 +11797,64 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3691402527098106249, guid: 01cde16f53dc18b4ca0c144f6dd055ed, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2008031412}
+    - targetCorrespondingSourceObject: {fileID: 3691402527098106249, guid: 01cde16f53dc18b4ca0c144f6dd055ed, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2008031411}
   m_SourcePrefab: {fileID: 100100000, guid: 01cde16f53dc18b4ca0c144f6dd055ed, type: 3}
 --- !u!4 &2008031409 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 1100956924399600183, guid: 01cde16f53dc18b4ca0c144f6dd055ed, type: 3}
   m_PrefabInstance: {fileID: 2008031408}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &2008031410 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3691402527098106249, guid: 01cde16f53dc18b4ca0c144f6dd055ed, type: 3}
+  m_PrefabInstance: {fileID: 2008031408}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &2008031411
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2008031410}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4933744b737d5b740a7c28ff427e439a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BoatTrigger
+  destination: {fileID: 416649442}
+  destinationName: "Z\xF3na 3"
+  requiredLevel: 15
+  key: 101
+  maxDistance: 4
+  distanceOrigin: {fileID: 0}
+--- !u!64 &2008031412
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2008031410}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: 3331958630026882296, guid: 6c53f3eea5bb81b4ca966ba2941bdc60, type: 3}
 --- !u!1 &2014962290
 GameObject:
   m_ObjectHideFlags: 0

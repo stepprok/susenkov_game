@@ -393,32 +393,48 @@ BuildCorner(canvasGO.transform);
 
     // ================================================ PROFIL (data)
     SaveData ReadSave()
-    {
-        string path = PlayerProfile.SavePath;
-        if (!System.IO.File.Exists(path)) return null;
-        try { return JsonUtility.FromJson<SaveData>(System.IO.File.ReadAllText(path)); }
-        catch { return null; }
-    }
+{
+    // save je šifrovaný (SaveFile) – NE číst jako čistý JSON
+    string path = PlayerProfile.SavePath;
+    var d = SaveFile.Read(path);
+    if (d != null) return d;
+
+    // záloha
+    d = SaveFile.Read(path + ".bak");
+    if (d != null)
+        Debug.LogWarning("[Účet] Hlavní save nejde, použita záloha.");
+    return d;
+}
 
     public void OpenProfile()
+{
+    if (!PlayerProfile.IsSet) { OpenPanel(); return; }
+
+    SaveData d = ReadSave();
+    int n = Mathf.Max(1, upgradesPerLevel);
+
+    int level = 1;
+    int total = 0;
+    if (d != null)
     {
-        if (!PlayerProfile.IsSet) { OpenPanel(); return; }
-
-        SaveData d = ReadSave();
-        int n = Mathf.Max(1, upgradesPerLevel);
-        int level = d != null ? d.currentLevel : 1;
-        int total = d != null ? d.totalUpgradesBought : 0;
-
-        profileTitle.text = PlayerProfile.Nickname.ToUpperInvariant();
-        levelBadge.text = "LEVEL " + level;
-        progressLabel.text = (total % n) + " / " + n + " vylepšení do dalšího levelu";
-        profileBody.text = BuildProfileText(d);
-        SetupAvatar();
-
-        profileRoot.SetActive(true);
-        if (ringAnim != null) StopCoroutine(ringAnim);
-        ringAnim = StartCoroutine(AnimateRing((total % n) / (float)n));
+        // level z savu (LevelManager ukládá currentLevel + totalUpgradesBought)
+        level = Mathf.Max(1, d.currentLevel);
+        total = Mathf.Max(0, d.totalUpgradesBought);
+        // pojistka: když je currentLevel starý/0, spočítej z vylepšení
+        if (d.currentLevel <= 0 && total > 0)
+            level = total / n + 1;
     }
+
+    profileTitle.text = PlayerProfile.Nickname.ToUpperInvariant();
+    levelBadge.text = "LEVEL " + level;
+    progressLabel.text = (total % n) + " / " + n + " vylepšení do dalšího levelu";
+    profileBody.text = BuildProfileText(d, level, total);
+    SetupAvatar();
+
+    profileRoot.SetActive(true);
+    if (ringAnim != null) StopCoroutine(ringAnim);
+    ringAnim = StartCoroutine(AnimateRing((total % n) / (float)n));
+}
 
     public void CloseProfile() { profileRoot.SetActive(false); }
 
@@ -436,32 +452,44 @@ BuildCorner(canvasGO.transform);
         ringFill.fillAmount = target;
     }
 
-    string BuildProfileText(SaveData d)
+    string BuildProfileText(SaveData d, int level, int totalUpgrades)
+{
+    string head = "Účet:  " + ProviderName() + "\n\n";
+    if (d == null)
+        return head + "Zatím žádný uložený postup.\nZačni hrát a postup se uloží pod tímto účtem.";
+
+    var sb = new StringBuilder(head);
+    sb.AppendLine("Level:  " + level);
+    sb.AppendLine("Vylepšení celkem:  " + totalUpgrades);
+    sb.AppendLine("Peníze:  " + d.money.ToString("F2") + " $");
+    sb.AppendLine("Autobus, level:  " + d.busPlayerLevel);
+    sb.AppendLine("Sušenky (postup):  " + d.cookiesCollected);
+    if (d.hasClock) sb.AppendLine("Den:  " + d.day);
+    sb.AppendLine("Uloženo:  " + (string.IsNullOrEmpty(d.savedAt) ? "—" : d.savedAt));
+    sb.AppendLine();
+
+    int count = d.items != null ? d.items.Count : 0;
+    int cap = Mathf.Max(1, d.capacity);
+    sb.AppendLine("Batoh  (" + count + " / " + cap + ")");
+    if (count == 0)
     {
-        string head = "Účet:  " + ProviderName() + "\n\n";
-        if (d == null)
-            return head + "Zatím žádný uložený postup.\nZačni hrát a postup se uloží pod tímto účtem.";
-
-        var sb = new StringBuilder(head);
-        sb.AppendLine("Peníze:  " + d.money.ToString("F2") + " $");
-        sb.AppendLine("Autobus, level:  " + d.busPlayerLevel);
-        if (d.hasClock) sb.AppendLine("Den:  " + d.day);
-        sb.AppendLine("Uloženo:  " + d.savedAt);
-        sb.AppendLine();
-
-        int count = d.items != null ? d.items.Count : 0;
-        sb.AppendLine("Batoh  (" + count + " / " + d.capacity + ")");
-        if (count == 0) sb.Append("  prázdný");
-        else
-        {
-            var counts = new Dictionary<string, int>();
-            foreach (var it in d.items) counts[it] = counts.ContainsKey(it) ? counts[it] + 1 : 1;
-            var parts = new List<string>();
-            foreach (var kv in counts) parts.Add(kv.Key + " ×" + kv.Value);
-            sb.Append("  " + string.Join(",  ", parts));
-        }
-        return sb.ToString();
+        sb.Append("  prázdný");
     }
+    else
+    {
+        var counts = new Dictionary<string, int>();
+        foreach (var it in d.items)
+        {
+            if (string.IsNullOrEmpty(it)) continue;
+            counts[it] = counts.ContainsKey(it) ? counts[it] + 1 : 1;
+        }
+        var parts = new List<string>();
+        foreach (var kv in counts)
+            parts.Add(kv.Key + " ×" + kv.Value);
+        sb.Append("  " + string.Join(",  ", parts));
+    }
+    return sb.ToString();
+}
 
     // ================================================ AVATAR
     void SetupAvatar()

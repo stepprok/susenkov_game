@@ -5,8 +5,8 @@ namespace EasyPeasyFirstPersonController
     public partial class FirstPersonController : MonoBehaviour
     {
         [Header("Settings")]
-        public float walkSpeed = 3f;
-        public float sprintSpeed = 5f;
+        public float walkSpeed = 5f;
+        public float sprintSpeed = 7f;
         public float crouchSpeed = 1.5f;
         public float jumpSpeed = 4f;
         public float gravity = 9.81f;

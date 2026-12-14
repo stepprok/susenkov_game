@@ -30,15 +30,30 @@ public static class PlayerProfile
     }
 
     // ------------------------------------------------ ULOŽENÝ POSTUP
-    // Všechny savy jsou v jedné složce "Data" (šifrovaný soubor, jeden na profil):
-    //   <persistentDataPath>/Data/github_franta.sav
-    //   <persistentDataPath>/Data/local_franta.sav
-    //   <persistentDataPath>/Data/guest.sav           (nepřihlášený hráč)
-    // Obsah je šifrovaný (viz SaveFile.cs), ručně upravit nejde.
-    // Na Windows: %USERPROFILE%\AppData\LocalLow\<Company>\<Produkt>\Data
+    //
+    // EDITOR:  <persistentDataPath>/Data/...   (stejně jako dřív)
+    // BUILD:   <složka s .exe>/Sušenkov_Data/...
+    //
+    // Na Windows u buildu tedy např.:
+    //   C:\Hry\Susenkov\Sušenkov_Data\local_franta.sav
+    //
+    // Obsah je šifrovaný (viz SaveFile.cs).
 
-    public static string DataFolder =>
-        System.IO.Path.Combine(Application.persistentDataPath, "Data");
+    public static string DataFolder
+    {
+        get
+        {
+#if UNITY_EDITOR
+            // v editoru nech klasickou Unity cestu
+            return System.IO.Path.Combine(Application.persistentDataPath, "Data");
+#else
+            // ve buildu: vedle .exe vytvoř složku Sušenkov_Data
+            // Application.dataPath = .../Hra_Data  →  parent = složka s exe
+            string root = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, ".."));
+            return System.IO.Path.Combine(root, "Sušenkov_Data");
+#endif
+        }
+    }
 
     static string LegacyFolder =>
         System.IO.Path.Combine(Application.persistentDataPath, "Saves");
