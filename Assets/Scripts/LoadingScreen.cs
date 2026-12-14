@@ -1,14 +1,17 @@
 using System.Collections;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Na��tac� obrazovka s to��c� se su�enkou. Pou�it� odkudkoli:
-///   LoadingScreen.Load("nastaveni");   // podle n�zvu sc�ny
+/// Načítací obrazovka s točící se sušenkou. Použití odkudkoli:
+///   LoadingScreen.Load("nastaveni");   // podle názvu scény
 ///   LoadingScreen.Load(1);             // podle indexu
-/// Vytvo�� se sama a p�e�ije p�echod mezi sc�nami.
+/// Vytvoří se sama a přežije přechod mezi scénami.
+/// Obrázky na pozadí: dej je do Assets/Resources/LoadingBackgrounds/
+/// (když tam žádné nejsou, použijí se barevné přechody).
 /// </summary>
 public class LoadingScreen : MonoBehaviour
 {
@@ -21,8 +24,49 @@ public class LoadingScreen : MonoBehaviour
     private float progress;
     private bool active;
 
-    public static void Load(string sceneName) { Ensure().StartCoroutine(inst.Run(sceneName, -1)); }
-    public static void Load(int sceneIndex) { Ensure().StartCoroutine(inst.Run(null, sceneIndex)); }
+    // --- délka a efekty (klidně si dolaď) ---
+    private const float MinLoadTime = 8f;     // nejkratší doba načítání v sekundách
+    private const float SlideTime = 3.5f;     // jak dlouho je vidět jeden obrázek
+    private const float WipeTime = 0.7f;      // jak dlouho trvá přejezd /
+    private const float TipTime = 3.5f;       // jak často se mění tip
+
+    private static readonly string[] Tips =
+    {
+        "Kup si vysavač a sbírej sušenky rychleji.",
+        "Sušenky prodávej u stánku. Odemkni si více zón pro více peněz.",
+        "Sleduj burzu, násobič ceny se mění.",
+        "Některé zóny se odemknou až od určitého levelu.",
+        "Do některých domů můžeš vejít klávesou E.",
+        "V parkouru tě Backspace vrátí na začátek.",
+        "Na mizející dlaždici dlouho nestůj!",
+        "Za úkoly dostaneš peníze – vyplatí se je plnit.",
+        "F5 kdykoli uloží postup.",
+        "Svítilna má nabíjení i náhradní baterie.",
+        "Větší batoh = víc sušenek najednou k prodeji.",
+        "Autobus jezdí podle tvého levelu – sleduj zastávky.",
+        "Do továrny potřebuješ dost levelu i sebraných sušenek.",
+        "V misi v domě sbírej sušenky stejně jako venku.",
+        "Zónu 2 a 3 propojují lodě – vrať se lodí, ať nezůstaneš odříznutý.",
+        "Upgrady kupuj postupně, každý level něco odemkne.",
+        "Parkour má víc variant – každý dům může být jiný.",
+        "Když spadneš do lávy v parkouru, začneš od checkpointu.",
+        "Po dešti sušenek prohledej terén, ať nic nezůstane ležet.",
+        "Cena sušenek na stánku není vždy stejná – prodej chytře.",
+        "Bez volného místa v batohu další sušenku nevezmeš.",
+        "V noci se bez svítilny hůř orientuješ.",
+        "Nová hra archivuje starý save, nepřijdeš o něj nadobro.",
+        "Přihlášení účtem drží postup odděleně podle profilu.",
+    };
+
+    private SlashImage back, front, stripe;
+    private TextMeshProUGUI tipLabel;
+    private CanvasGroup tipGroup;
+    private Texture[] pictures;
+    private int picture, tip;
+    private float slideClock, tipClock;
+
+    public static void Load(string sceneName) { if (!Ensure().active) inst.StartCoroutine(inst.Run(sceneName, -1)); }
+    public static void Load(int sceneIndex) { if (!Ensure().active) inst.StartCoroutine(inst.Run(null, sceneIndex)); }
 
     private static LoadingScreen Ensure()
     {
@@ -52,7 +96,9 @@ public class LoadingScreen : MonoBehaviour
         barFill.fillAmount = Mathf.MoveTowards(barFill.fillAmount, progress, dt * 1.5f);
 
         int dots = (int)(Time.unscaledTime * 2.5f) % 4;
-        label.text = "Na��t�n�" + new string('.', dots) + $"   {Mathf.RoundToInt(barFill.fillAmount * 100f)} %";
+        AnimateBackground(dt);
+        AnimateTip(dt);
+        label.text = "Načítání" + new string('.', dots) + $"   {Mathf.RoundToInt(barFill.fillAmount * 100f)} %";
     }
 
     private IEnumerator Run(string sceneName, int index)
@@ -61,6 +107,7 @@ public class LoadingScreen : MonoBehaviour
         active = true;
         progress = 0f;
         barFill.fillAmount = 0f;
+        ResetShow();
         group.gameObject.SetActive(true);
 
         // fade in
@@ -77,21 +124,24 @@ public class LoadingScreen : MonoBehaviour
             : SceneManager.LoadSceneAsync(index);
         op.allowSceneActivation = false;
 
-        // Unity dojede jen do 0.9, zbytek je aktivace sc�ny
-        while (op.progress < 0.9f)
+        // Unity dojede jen do 0.9, zbytek je aktivace scény.
+        // Bar navíc nejede rychleji než MinLoadTime, ať si to hráč vychutná.
+        float elapsed = 0f;
+        while (op.progress < 0.9f || elapsed < MinLoadTime)
         {
-            progress = Mathf.Clamp01(op.progress / 0.9f) * 0.9f;
+            elapsed += Time.unscaledDeltaTime;
+            progress = Mathf.Min(op.progress / 0.9f, elapsed / MinLoadTime);
             yield return null;
         }
 
         progress = 1f;
-        while (barFill.fillAmount < 0.99f) yield return null; // a� bar dojede
+        while (barFill.fillAmount < 0.99f) yield return null; // ať bar dojede
         yield return new WaitForSecondsRealtime(0.25f);
 
         op.allowSceneActivation = true;
         while (!op.isDone) yield return null;
 
-        // chv�li po�kej, aby se ve h�e stihly spustit Awake/Start a na�ten� savu
+        // chvíli počkej, aby se ve hře stihly spustit Awake/Start a načtení savu
         yield return new WaitForSecondsRealtime(0.6f);
 
         // fade out
@@ -104,6 +154,86 @@ public class LoadingScreen : MonoBehaviour
         group.alpha = 0f;
         group.gameObject.SetActive(false);
         active = false;
+    }
+
+    // ------------------------------------------------------------ pozadí a tipy
+
+    private void ResetShow()
+    {
+        picture = Random.Range(0, pictures.Length);
+        tip = Random.Range(0, Tips.Length);
+        slideClock = tipClock = 0f;
+        back.Show(pictures[picture], 1f);
+        front.Show(pictures[(picture + 1) % pictures.Length], 0f);
+        stripe.reveal = 0f;
+        stripe.SetVerticesDirty();
+        tipLabel.text = "TIP: " + Tips[tip];
+        tipGroup.alpha = 1f;
+    }
+
+    private void AnimateBackground(float dt)
+    {
+        slideClock += dt;
+        float wipe = Mathf.Clamp01((slideClock - SlideTime) / WipeTime);
+        float smooth = Mathf.SmoothStep(0f, 1f, wipe);
+
+        // pomalý posun do strany; nový obrázek se hýbe už během přejezdu
+        back.pan = slideClock / (SlideTime + WipeTime);
+        front.pan = (slideClock - SlideTime) / (SlideTime + WipeTime);
+        front.reveal = smooth;
+        stripe.reveal = smooth;
+
+        if (wipe >= 1f)
+        {
+            picture = (picture + 1) % pictures.Length;
+            back.Show(pictures[picture], 1f);
+            back.pan = front.pan;
+            front.Show(pictures[(picture + 1) % pictures.Length], 0f);
+            stripe.reveal = 0f;
+            slideClock = WipeTime; // naváže na posun, který už běžel
+        }
+
+        back.SetVerticesDirty();
+        front.SetVerticesDirty();
+        stripe.SetVerticesDirty();
+    }
+
+    private void AnimateTip(float dt)
+    {
+        tipClock += dt;
+        if (tipClock >= TipTime)
+        {
+            tipClock = 0f;
+            tip = (tip + 1) % Tips.Length;
+            tipLabel.text = "TIP: " + Tips[tip];
+        }
+        // plynulé prolnutí na začátku a konci každého tipu
+        tipGroup.alpha = Mathf.Clamp01(Mathf.Min(tipClock, TipTime - tipClock) / 0.3f);
+    }
+
+    private static Texture[] LoadPictures()
+    {
+        Texture2D[] found = Resources.LoadAll<Texture2D>("LoadingBackgrounds");
+        if (found.Length >= 2) return found;
+
+        var list = new System.Collections.Generic.List<Texture>(found);
+        list.Add(MakeGradient(new Color32(0x3B, 0x1F, 0x5E, 255), new Color32(0x14, 0x15, 0x1F, 255)));
+        if (found.Length == 0)
+        {
+            list.Add(MakeGradient(new Color32(0x0F, 0x4C, 0x5C, 255), new Color32(0x14, 0x15, 0x1F, 255)));
+            list.Add(MakeGradient(new Color32(0x7A, 0x3B, 0x12, 255), new Color32(0x1F, 0x14, 0x14, 255)));
+        }
+        return list.ToArray();
+    }
+
+    private static Texture2D MakeGradient(Color a, Color b)
+    {
+        var tex = new Texture2D(64, 36, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+        for (int y = 0; y < 36; y++)
+            for (int x = 0; x < 64; x++)
+                tex.SetPixel(x, y, Color.Lerp(b, a, (x / 63f + y / 35f) * 0.5f));
+        tex.Apply();
+        return tex;
     }
 
     // ------------------------------------------------------------ UI
@@ -125,7 +255,38 @@ public class LoadingScreen : MonoBehaviour
         Stretch(bg);
         bg.gameObject.AddComponent<Image>().color = new Color32(0x14, 0x15, 0x1F, 255);
 
-        // su�enka
+        // obrázky na pozadí
+        pictures = LoadPictures();
+        back = NewSlash("PictureBack", bg);
+        front = NewSlash("PictureFront", bg);
+        stripe = NewSlash("Stripe", bg);
+        stripe.stripeWidth = 28f;
+        stripe.color = new Color32(0xF2, 0xB8, 0x4B, 255);
+
+        // ztmavení, aby byla sušenka a text čitelné
+        var shade = NewUI("Shade", bg);
+        Stretch(shade);
+        shade.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.4f);
+
+        // tipy dole
+        var tipBg = NewUI("TipPanel", bg);
+        tipBg.anchorMin = new Vector2(0f, 0f);
+        tipBg.anchorMax = new Vector2(1f, 0f);
+        tipBg.pivot = new Vector2(0.5f, 0f);
+        tipBg.sizeDelta = new Vector2(0f, 120f);
+        tipBg.anchoredPosition = Vector2.zero;
+        tipBg.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.6f);
+
+        var tipRt = NewUI("Tip", tipBg);
+        Stretch(tipRt);
+        tipGroup = tipRt.gameObject.AddComponent<CanvasGroup>();
+        tipLabel = tipRt.gameObject.AddComponent<TextMeshProUGUI>();
+        tipLabel.fontSize = 32;
+        tipLabel.alignment = TextAlignmentOptions.Center;
+        tipLabel.color = Color.white;
+        tipLabel.raycastTarget = false;
+
+        // sušenka
         var cookieGo = NewUI("Cookie", bg);
         cookie = cookieGo;
         cookie.anchorMin = cookie.anchorMax = new Vector2(0.5f, 0.5f);
@@ -171,13 +332,22 @@ public class LoadingScreen : MonoBehaviour
         return go.GetComponent<RectTransform>();
     }
 
+    private static SlashImage NewSlash(string name, Transform parent)
+    {
+        var rt = NewUI(name, parent);
+        Stretch(rt);
+        var img = rt.gameObject.AddComponent<SlashImage>();
+        img.raycastTarget = false;
+        return img;
+    }
+
     private static void Stretch(RectTransform rt)
     {
         rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
         rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
     }
 
-    /// <summary>Su�enka s �okol�dov�mi kousky kreslen� k�dem.</summary>
+    /// <summary>Sušenka s čokoládovými kousky kreslená kódem.</summary>
     private static Sprite MakeCookieSprite(int size)
     {
         var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
@@ -216,5 +386,74 @@ public class LoadingScreen : MonoBehaviour
         tex.SetPixels32(px);
         tex.Apply();
         return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+    }
+}
+/// <summary>
+/// Obrázek přes celou plochu, odkrývaný šikmým řezem "/". Se stripeWidth &gt; 0
+/// kreslí jen proužek podél toho řezu.
+/// </summary>
+public class SlashImage : MaskableGraphic
+{
+    public float reveal = 1f;   // 0 = nic, 1 = celý obrázek
+    public float pan;           // 0..1 posun do strany
+    public float stripeWidth;
+
+    private Texture picture;
+    public override Texture mainTexture => picture != null ? picture : Texture2D.whiteTexture;
+
+    public void Show(Texture tex, float amount)
+    {
+        picture = tex;
+        reveal = amount;
+        pan = 0f;
+        SetMaterialDirty();
+        SetVerticesDirty();
+    }
+
+    protected override void OnPopulateMesh(VertexHelper vh)
+    {
+        vh.Clear();
+        if (reveal <= 0f || (stripeWidth > 0f && reveal >= 1f)) return;
+
+        Rect r = rectTransform.rect;
+        float slant = r.height * 0.35f;
+        float edge = r.xMin - slant + reveal * (r.width + slant); // x řezu dole
+
+        var poly = new List<Vector2>
+        {
+            new Vector2(r.xMin, r.yMin), new Vector2(r.xMax, r.yMin),
+            new Vector2(r.xMax, r.yMax), new Vector2(r.xMin, r.yMax)
+        };
+        poly = Clip(poly, r, slant, edge, 1f);
+        if (stripeWidth > 0f) poly = Clip(poly, r, slant, edge - stripeWidth, -1f);
+        if (poly.Count < 3) return;
+
+        // vyplnit plochu bez deformace + rezerva 12 % na posun
+        float texAspect = (float)mainTexture.width / mainTexture.height;
+        float w = Mathf.Max(r.width, r.height * texAspect) * 1.12f;
+        float h = w / texAspect;
+        float shift = (Mathf.Clamp01(pan) - 0.5f) * (w - r.width);
+
+        foreach (Vector2 p in poly)
+        {
+            var uv = new Vector2(0.5f + (p.x - r.center.x + shift) / w, 0.5f + (p.y - r.center.y) / h);
+            vh.AddVert(p, color, uv);
+        }
+        for (int i = 1; i < poly.Count - 1; i++) vh.AddTriangle(0, i, i + 1);
+    }
+
+    // ořízne polygon šikmou přímkou; keep = 1 nechá levou stranu, -1 pravou
+    private static List<Vector2> Clip(List<Vector2> input, Rect r, float slant, float edge, float keep)
+    {
+        var output = new List<Vector2>();
+        for (int i = 0; i < input.Count; i++)
+        {
+            Vector2 a = input[i], b = input[(i + 1) % input.Count];
+            float da = (edge + slant * (a.y - r.yMin) / r.height - a.x) * keep;
+            float db = (edge + slant * (b.y - r.yMin) / r.height - b.x) * keep;
+            if (da >= 0f) output.Add(a);
+            if ((da >= 0f) != (db >= 0f)) output.Add(Vector2.Lerp(a, b, da / (da - db)));
+        }
+        return output;
     }
 }
