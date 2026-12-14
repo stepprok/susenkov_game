@@ -5,7 +5,9 @@ using UnityEngine;
 
 /// <summary>
 /// Kdo smi do developer menu. Pravidla:
-///  1) hrac se musi prihlasit pres GitHub a prihlaseni musi v TETO relaci potvrdit GitHub API (token),
+///  0) V Unity editoru (UNITY_EDITOR) je kontrola preskocena - hrac je vzdy developer.
+///     Tento bypass se kompiluje jen do editoru, v buildu hry neexistuje.
+///  1) V buildu se hrac musi prihlasit pres GitHub a prihlaseni musi v TETO relaci potvrdit GitHub API (token),
 ///     takze pouha prezdivka "stepprok" v lokalnim uctu nestaci;
 ///  2) hash jeho GitHub loginu musi byt v seznamu nize (jmena nejsou v kodu citelna, jen SHA-256 se solí).
 /// Pridani dalsiho vyvojare: vypocitej sha256("susenkov-dev-v1|" + login_malymi_pismeny) a pridej hash do Allowed.
@@ -38,11 +40,21 @@ public static class DevAccess
 
     public static void Clear() { verifiedLogin = null; verifiedAllowed = false; }
 
-    public static bool IsDeveloper =>
-        verifiedAllowed
-        && PlayerProfile.IsSet
-        && PlayerProfile.Provider == "github"
-        && PlayerProfile.Sanitize(PlayerProfile.Nickname) == verifiedLogin;
+    public static bool IsDeveloper
+    {
+        get
+        {
+#if UNITY_EDITOR
+            // V Unity editoru je hrac vzdy developer (bez prihlaseni pres GitHub).
+            return true;
+#else
+            return verifiedAllowed
+                && PlayerProfile.IsSet
+                && PlayerProfile.Provider == "github"
+                && PlayerProfile.Sanitize(PlayerProfile.Nickname) == verifiedLogin;
+#endif
+        }
+    }
 
     static string Hash(string login)
     {

@@ -131,6 +131,15 @@ public class BusStopManager : MonoBehaviour
         return 1;
     }
 
+    // název zastávky, na které hráč právě stojí (když není vyplněný, vezme se jméno objektu)
+    string CurrentStopName()
+    {
+        if (currentStop == null) return null;
+        if (currentStop.stopInfo != null && !string.IsNullOrEmpty(currentStop.stopInfo.stopName))
+            return currentStop.stopInfo.stopName;
+        return currentStop.name;
+    }
+
     int CurrentZone()
     {
         return currentStop != null && currentStop.stopInfo != null ? ZoneOf(currentStop.stopInfo) : 1;
@@ -274,6 +283,10 @@ public class BusStopManager : MonoBehaviour
 
         headerTitle = CreateText("Title", header.transform, "AUTOBUSOVÁ ZASTÁVKA", 46, TextAnchor.MiddleLeft, Color.white);
         headerTitle.fontStyle = FontStyle.Bold;
+        headerTitle.supportRichText = true;
+        headerTitle.resizeTextForBestFit = true;      // dlouhý název se zmenší, nepřeteče
+        headerTitle.resizeTextMinSize = 26;
+        headerTitle.resizeTextMaxSize = 46;
         Stretch(headerTitle.rectTransform, 180, 38, -20, -8);
         headerSub = CreateText("Sub", header.transform, "", 26, TextAnchor.MiddleLeft, GrayText);
         Stretch(headerSub.rectTransform, 182, 6, -20, -66);
@@ -573,9 +586,19 @@ public class BusStopManager : MonoBehaviour
 
         frameImg.color = shown;
         headerIcon.color = shown;
-        headerSub.text = currentStop != null && currentStop.stopInfo != null
-            ? "Jsi tady: " + currentStop.stopInfo.stopName + "   •   " + ZoneName(CurrentZone())
-            : "";
+        string here = CurrentStopName();
+        if (here != null)
+        {
+            string hex = ColorUtility.ToHtmlStringRGB(ZoneColor(CurrentZone()));
+            headerTitle.text = "Jsi na zastávce: <color=#" + hex + ">" + here + "</color>";
+            headerSub.text = ZoneName(CurrentZone()) + "   •   vyber, kam chceš jet";
+        }
+        else
+        {
+            headerTitle.text = "AUTOBUSOVÁ ZASTÁVKA";
+            headerSub.text = "";
+        }
+        headerSub.color = new Color(0.78f, 0.80f, 0.86f);
 
         foreach (Tab tb in tabs)
         {
@@ -739,12 +762,21 @@ public class BusStopManager : MonoBehaviour
 
     void StartTravel(BusStopInfo info)
     {
-        if (isTraveling) return;
-        StartCoroutine(TravelRoutine(info));
+        if (isTraveling || info == null || info.spawnPoint == null) return;
+        StartCoroutine(TravelRoutine(info.spawnPoint, true));
+    }
+
+    public bool IsTraveling => isTraveling;
+
+    /// <summary>Přesun hráče na zadaný bod se stejným ztmavením jako u autobusu (používá loď, BoatTrigger).</summary>
+    public void TravelToPoint(Transform spawn)
+    {
+        if (isTraveling || spawn == null || player == null) return;
+        StartCoroutine(TravelRoutine(spawn, false));
     }
 
     // ================================================ CESTA (fade + teleport)
-    IEnumerator TravelRoutine(BusStopInfo target)
+    IEnumerator TravelRoutine(Transform spawn, bool byBus)
     {
         isTraveling = true;
         root.SetActive(false);
@@ -756,8 +788,8 @@ public class BusStopManager : MonoBehaviour
         CharacterController cc = player.GetComponent<CharacterController>();
         if (cc) cc.enabled = false;
 
-        player.position = target.spawnPoint.position;
-        float yaw = target.spawnPoint.eulerAngles.y + playerYawOffset;
+        player.position = spawn.position;
+        float yaw = spawn.eulerAngles.y + playerYawOffset;
         player.rotation = Quaternion.Euler(0f, yaw, 0f);
 
         if (cc) cc.enabled = true;
@@ -767,7 +799,7 @@ public class BusStopManager : MonoBehaviour
 
         if (playerController) playerController.enabled = true;
         Cursor.lockState = CursorLockMode.Locked;
-        QuestManager.Instance?.NotifyBus();
+        if (byBus) QuestManager.Instance?.NotifyBus();
         Cursor.visible = false;
         isTraveling = false;
     }

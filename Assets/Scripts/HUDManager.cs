@@ -5,7 +5,7 @@ using TMPro;
 /// <summary>
 /// Builds the whole HUD at runtime (no manual UI setup needed):
 ///  - top-left:    [CTRL] + [H] Help
-///  - below it:    level name + completion % + progress bar
+///  - top-center:  progress bar sebraných sušenek (cíl 10 000 = vstup do továrny)
 ///  - bottom-left: cookie icon + number of cookies
 ///  - top-right:   clock + day
 /// Put this on an empty GameObject and drag the sprites into the slots.
@@ -36,10 +36,18 @@ public class HUDManager : MonoBehaviour
     public Color barBackground = new Color(0f, 0f, 0f, 0.55f);
     public Color levelBarColor = new Color(0.45f, 0.85f, 0.4f);
 
+    [Header("Postup do továrny (sebrané sušenky)")]
+    public string progressLabel = "Továrna";
+    public string progressDoneLabel = "Továrna - odemknuto";
+    public Color progressDoneColor = new Color(1f, 0.82f, 0.25f);
+    public float progressBarWidth = 700f;
+
     private TextMeshProUGUI levelNameText, levelPercentText, cookieText, clockText, dayText;
     private string lastClock;
     private int lastDay = -1;
     private RectTransform levelFill;
+    private Image levelFillImage;
+    private int lastProgressCount = -1, lastProgressGoal = -1;
 
     private int lastCookieCap = -1;
     private int lastCookies = -1, lastLevelPct = -1;
@@ -47,13 +55,15 @@ public class HUDManager : MonoBehaviour
 
     private void Awake()
     {
+        // nová scéna hry = počítadlo od nuly; případný save ho hned po startu přepíše
+        CookieProgress.Reset();
         BuildHUD();
     }
 
     private void Update()
     {
         UpdateCookies();
-        //UpdateLevel();
+        UpdateFactoryProgress();
         UpdateClock();
         UpdateCooldownRing();
     }
@@ -137,24 +147,21 @@ public class HUDManager : MonoBehaviour
         }
     }
 
-    private void UpdateLevel()
+    private void UpdateFactoryProgress()
     {
-        LevelManager lm = LevelManager.Instance;
-        if (lm == null) return;
+        if (levelFill == null) return;
 
-        if (lm.levelName != lastLevelName)
-        {
-            lastLevelName = lm.levelName;
-            levelNameText.text = lm.levelName;
-        }
+        int count = CookieProgress.Total;
+        int goal = CookieProgress.Goal;
+        if (count == lastProgressCount && goal == lastProgressGoal) return;
+        lastProgressCount = count;
+        lastProgressGoal = goal;
 
-        int pct = Mathf.RoundToInt(lm.CompletionPercent * 100f);
-        if (pct != lastLevelPct)
-        {
-            lastLevelPct = pct;
-            levelPercentText.text = pct + "%";
-            SetBar(levelFill, lm.CompletionPercent);
-        }
+        bool done = count >= goal;
+        levelNameText.text = done ? progressDoneLabel : progressLabel;
+        levelPercentText.text = CookieProgress.Format(Mathf.Min(count, goal)) + " / " + CookieProgress.Format(goal);
+        SetBar(levelFill, CookieProgress.Normalized);
+        if (levelFillImage != null) levelFillImage.color = done ? progressDoneColor : levelBarColor;
     }
 
     private static void SetBar(RectTransform fill, float value01)
@@ -218,19 +225,21 @@ public class HUDManager : MonoBehaviour
 
     }
 
+    // top-center: [Továrna ............ 1 234 / 10 000]
+    //             [=========-------------------------]
     private void BuildLevelProgress(RectTransform root)
     {
-        RectTransform level = NewRect("Level Progress", root);
-        Place(level, new Vector2(0, 1), new Vector2(0, 1), new Vector2(margin, -margin - 90f), new Vector2(420, 80));
+        RectTransform level = NewRect("Factory Progress", root);
+        Place(level, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -margin * 0.6f), new Vector2(progressBarWidth, 80));
 
-        levelNameText = NewText("Name", level, "", 34, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
-        Stretch(levelNameText.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -44), new Vector2(-110, 0));
+        levelNameText = NewText("Name", level, progressLabel, 34, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+        Stretch(levelNameText.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -44), new Vector2(-280, 0));
 
-        levelPercentText = NewText("Percent", level, "0%", 28, TextAlignmentOptions.MidlineRight);
-        Place(levelPercentText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), Vector2.zero, new Vector2(110, 44));
+        levelPercentText = NewText("Count", level, "0 / " + CookieProgress.Format(CookieProgress.Goal), 28, TextAlignmentOptions.MidlineRight);
+        Place(levelPercentText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), Vector2.zero, new Vector2(280, 44));
 
-        levelFill = NewBar("Bar", level, levelBarColor, out _);
-        Stretch((RectTransform)levelFill.parent, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -66), new Vector2(0, -48));
+        levelFill = NewBar("Bar", level, levelBarColor, out levelFillImage);
+        Stretch((RectTransform)levelFill.parent, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -70), new Vector2(0, -48));
         SetBar(levelFill, 0f);
     }
 

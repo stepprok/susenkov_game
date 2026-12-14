@@ -28,6 +28,9 @@ MonoBehaviour:
   - m_enabled: 1
     m_path: Assets/Scenes/nastaveni.unity
     m_guid: ea1f29f30b755474581626f12784f147
+  - m_enabled: 1
+    m_path: Assets/Scenes/tovarna.unity
+    m_guid: 1c3af221c386055439e96b97df381f09
   m_HasScriptingDefines: 0
   m_ScriptingDefines: []
   m_PlayerSettingsYaml:

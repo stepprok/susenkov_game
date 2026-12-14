@@ -7,24 +7,37 @@ public class StreetLampAutoLights : MonoBehaviour
     public MeshFilter lampsMesh;              // přetáhni sem objekt StreetLights
     public int glassMaterialIndex = 0;        // City_Lamp_Glow = Element 0
 
-    [Header("Světlo: hlavní kužel dolů")]
+    [Header("Světlo: kužel dolů na silnici")]
     public Color lightColor = new Color(1f, 0.85f, 0.55f);
-    [Tooltip("Jak daleko kužel dosvítí.")]
-    public float lightRange = 20f;
-    [Tooltip("Síla hlavního světla (dřív 2).")]
-    public float lightIntensity = 18f;
-    [Tooltip("Šířka kuželu ve stupních. 150 = svítí dolů a hodně do stran, ne nahoru.")]
-    [Range(30f, 179f)] public float spotAngle = 150f;
-    [Tooltip("Plně jasný střed kuželu ve stupních (zbytek k okraji slábne).")]
-    [Range(1f, 179f)] public float spotInnerAngle = 70f;
-
-    [Header("Světlo: slabší záře do stran")]
-    [Tooltip("Přidá ke každé lampě slabé bodové světlo, ať je osvětlené i okolí do stran. Vypni, když hra sekne.")]
-    public bool sideFill = true;
-    public float sideFillRange = 12f;
-    public float sideFillIntensity = 3f;
-    public Vector3 lightOffset = new Vector3(0f, -0.3f, 0f); // posun ve světě (mírně pod sklo)
+    [Tooltip("Síla světla. Při větší výšce lamp zvyš.")]
+    public float lightIntensity = 40f;
+    [Tooltip("Šířka kuželu ve stupních. ~110 = jako běžná pouliční lampa.")]
+    [Range(30f, 179f)] public float spotAngle = 110f;
+    [Tooltip("Plně jasný střed kuželu (zbytek k okraji plynule slábne).")]
+    [Range(1f, 179f)] public float spotInnerAngle = 45f;
     public LightShadows shadows = LightShadows.None;
+
+    [Header("Automatický dosah podle výšky lampy")]
+    [Tooltip("Pod lampou se paprskem zjistí výška nad zemí/silnicí a dosah = výška * tento násobek.")]
+    public bool autoRangeFromGround = true;
+    public float rangeHeightMultiplier = 2.4f;
+    [Tooltip("Které vrstvy se berou jako země (silnice, terén...).")]
+    public LayerMask groundMask = ~0;
+    [Tooltip("Dosah, když se pod lampou nenajde žádný collider.")]
+    public float fallbackRange = 20f;
+    public Vector3 lightOffset = new Vector3(0f, -0.3f, 0f); // posun ve světě (mírně pod sklo)
+
+    [Header("Slabší záře do stran")]
+    [Tooltip("Slabé bodové světlo navíc, ať je trochu osvětlené i okolí. Vypni, když hra sekne.")]
+    public bool sideFill = true;
+    public float sideFillRangeMultiplier = 1.2f;
+    public float sideFillIntensity = 3f;
+
+    [Header("Výkon")]
+    [Tooltip("Světla se zapínají jen blízko kamery (hodně lamp = hodně světel).")]
+    public bool distanceCulling = true;
+    public float activeDistance = 60f;
+    public float cullInterval = 0.3f;
 
     [Header("Záře skla")]
     public bool emissiveGlass = true;
@@ -34,6 +47,10 @@ public class StreetLampAutoLights : MonoBehaviour
     [Header("Slučování")]
     [Tooltip("Části skla blíž než tato vzdálenost (ve světě) se berou jako jedna lampa.")]
     public float mergeDistance = 1.0f;
+
+    class Lamp { public GameObject go; public Vector3 pos; public bool on = true; }
+    readonly List<Lamp> lamps = new List<Lamp>();
+    float cullTimer;
 
     void Start()
     {
@@ -67,17 +84,30 @@ public class StreetLampAutoLights : MonoBehaviour
         centers = MergeClose(centers, mergeDistance);
 
         Transform holder = new GameObject("AutoLampLights").transform; // bez scale, aby se nezkreslilo
+        int grounded = 0;
+
         foreach (Vector3 c in centers)
         {
+            Vector3 pos = c + lightOffset;
+
+            // výška lampy nad silnicí -> dosah
+            float range = fallbackRange;
+            if (autoRangeFromGround &&
+                Physics.Raycast(pos, Vector3.down, out RaycastHit hit, 200f, groundMask, QueryTriggerInteraction.Ignore))
+            {
+                range = Mathf.Max(3f, hit.distance * rangeHeightMultiplier);
+                grounded++;
+            }
+
             GameObject lg = new GameObject("LampLight");
             lg.transform.SetParent(holder, false);
-            lg.transform.position = c + lightOffset;
+            lg.transform.position = pos;
             lg.transform.rotation = Quaternion.Euler(90f, 0f, 0f); // kužel míří kolmo dolů
 
             Light l = lg.AddComponent<Light>();
             l.type = LightType.Spot;
             l.color = lightColor;
-            l.range = lightRange;
+            l.range = range;
             l.intensity = lightIntensity;
             l.spotAngle = spotAngle;
             l.innerSpotAngle = Mathf.Min(spotInnerAngle, spotAngle);
@@ -89,13 +119,42 @@ public class StreetLampAutoLights : MonoBehaviour
                 f.transform.SetParent(lg.transform, false);
                 f.type = LightType.Point;
                 f.color = lightColor;
-                f.range = sideFillRange;
+                f.range = range * sideFillRangeMultiplier;
                 f.intensity = sideFillIntensity;
                 f.shadows = LightShadows.None;
             }
+
+            lamps.Add(new Lamp { go = lg, pos = pos });
         }
 
-        Debug.Log("StreetLampAutoLights: vytvořeno světel: " + centers.Count);
+        Debug.Log("StreetLampAutoLights: světel " + centers.Count +
+                  (autoRangeFromGround ? " (výška zjištěna u " + grounded + ", ostatní fallback dosah)" : ""));
+        if (autoRangeFromGround && grounded == 0)
+            Debug.LogWarning("StreetLampAutoLights: pod lampami nebyl nalezen žádný collider (silnice nemá Collider?). " +
+                             "Použit fallbackRange – případně ho uprav ručně.");
+    }
+
+    void Update()
+    {
+        if (!distanceCulling || lamps.Count == 0) return;
+        cullTimer -= Time.deltaTime;
+        if (cullTimer > 0f) return;
+        cullTimer = cullInterval;
+
+        Camera cam = Camera.main;
+        if (cam == null) return;
+        Vector3 cp = cam.transform.position;
+        float sq = activeDistance * activeDistance;
+
+        foreach (Lamp lamp in lamps)
+        {
+            bool shouldBeOn = (lamp.pos - cp).sqrMagnitude <= sq;
+            if (shouldBeOn != lamp.on)
+            {
+                lamp.on = shouldBeOn;
+                lamp.go.SetActive(shouldBeOn);
+            }
+        }
     }
 
     // ---------- najde středy jednotlivých skel

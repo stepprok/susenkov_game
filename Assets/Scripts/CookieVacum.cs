@@ -79,7 +79,7 @@ public class CookieVacuum : MonoBehaviour
         float dt = Time.deltaTime;
         var list = ItemPickup.All;
 
-        for (int i = 0, n = list.Count; i < n; i++)
+        for (int i = list.Count - 1; i >= 0; i--)
         {
             var p = list[i];
             if (p == null) continue;
@@ -125,7 +125,7 @@ public class CookieVacuum : MonoBehaviour
 
     private void OnDisable() { ReleaseFrozen(); }
 
-    /// <summary>True, kdyz mezi tryskou a susenkou neni pevna prekazka (zed, dum, terén).</summary>
+    /// <summary>True, kdyz mezi tryskou a susenkou neni pevna prekazka (zed, dum, terï¿½n).</summary>
     private bool HasLineOfSight(Vector3 origin, ItemPickup target, float dist)
     {
         Vector3 to = target.transform.position - origin;

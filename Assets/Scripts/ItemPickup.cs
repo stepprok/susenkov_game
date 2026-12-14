@@ -126,6 +126,9 @@ public class ItemPickup : MonoBehaviour
 
         collected = true;
 
+        // celkový počet sebraných sušenek (progress bar v HUD + vstup do továrny)
+        if (itemName == "Cookies") CookieProgress.Add(1);
+
         // při sebrání více sušenek najednou zazní zvuk jen jednou
         if (Time.unscaledTime - lastSoundTime > 0.08f)
         {

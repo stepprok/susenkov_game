@@ -1,0 +1,35 @@
+newmtl Cookie_Dough
+Ka 1 1 1
+Kd 0.8706 0.6667 0.3922
+Ks 0.1 0.1 0.1
+Ns 20
+
+newmtl Face_DarkBrown
+Ka 1 1 1
+Kd 0.2745 0.1569 0.0980
+Ks 0.1 0.1 0.1
+Ns 20
+
+newmtl Eye_Highlight
+Ka 1 1 1
+Kd 0.9804 0.9804 0.9804
+Ks 0.1 0.1 0.1
+Ns 20
+
+newmtl Cheek_Pink
+Ka 1 1 1
+Kd 0.9020 0.4706 0.4706
+Ks 0.1 0.1 0.1
+Ns 20
+
+newmtl Leg_Dough
+Ka 1 1 1
+Kd 0.7451 0.5294 0.2941
+Ks 0.1 0.1 0.1
+Ns 20
+
+newmtl Shoe_Brown
+Ka 1 1 1
+Kd 0.3333 0.1961 0.1176
+Ks 0.1 0.1 0.1
+Ns 20

@@ -31,6 +31,7 @@ public class SaveData
     public int totalUpgradesBought;
     public int currentLevel = 1;
     public int busPlayerLevel = 1;
+    public int cookiesCollected;      // celkem sebraných sušenek (postup do továrny)
 
     // svítilna
     public float flashCharge;
@@ -252,6 +253,8 @@ public class SaveManager : MonoBehaviour
             d.currentLevel = lm.currentLevel;
         });
 
+        Section("postup sušenek", () => d.cookiesCollected = CookieProgress.Total);
+
         Section("čas", () =>
         {
             var clock = ClockSystem.Instance;
@@ -378,6 +381,8 @@ public class SaveManager : MonoBehaviour
             var lm = LevelManager.Instance;
             if (lm != null) lm.SetProgress(d.totalUpgradesBought);
         });
+
+        Section("postup sušenek", () => CookieProgress.Set(d.cookiesCollected));
 
         Section("čas", () =>
         {

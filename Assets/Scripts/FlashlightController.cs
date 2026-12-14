@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-/// <summary>Svítilna s bateriemi. T = zapnout/vypnout. Model a svìtlo se vytvoøí kódem a pøilepí ke kameøe.</summary>
+/// <summary>SvÃ­tilna s bateriemi. T = zapnout/vypnout. Model a svÄ›tlo se vytvoÅ™Ã­ kÃ³dem a pÅ™ilepÃ­ ke kameÅ™e.</summary>
 public class FlashlightController : MonoBehaviour
 {
     public static FlashlightController Instance;
@@ -10,7 +10,7 @@ public class FlashlightController : MonoBehaviour
     public float batterySeconds = 180f;
     public float lightRange = 30f;
     public float spotAngle = 50f;
-    public float lightIntensity = 4f;   // v URP/HDRP klidnì zvyš
+    public float lightIntensity = 4f;   // v URP/HDRP klidnÄ› zvyÅ¡
     public Vector3 modelLocalPos = new Vector3(-0.3f, -0.28f, 0.55f);
 
     public int SpareBatteries { get; private set; }
@@ -35,7 +35,7 @@ public class FlashlightController : MonoBehaviour
         TrySwap();
     }
 
-    /// <summary>Používá SaveManager.</summary>
+    /// <summary>PouÅ¾Ã­vÃ¡ SaveManager.</summary>
     public void Restore(float charge, int spare)
     {
         Charge = Mathf.Max(0f, charge);
@@ -65,7 +65,7 @@ public class FlashlightController : MonoBehaviour
             if (Charge <= 0f)
             {
                 Charge = 0f;
-                TrySwap();                 // automaticky vymìní baterii
+                TrySwap();                 // automaticky vymÄ›nÃ­ baterii
                 if (Charge <= 0f) SetOn(false);
             }
         }
@@ -104,16 +104,26 @@ public class FlashlightController : MonoBehaviour
         spot.shadows = LightShadows.None;
     }
 
-    // Jednoduchý indikátor vlevo dole
+    // JednoduchÃ½ indikÃ¡tor dole uprostÅ™ed (vlevo dole je poÄÃ­tadlo suÅ¡enek z HUD)
     private void OnGUI()
     {
         var um = UpgradeManager.Instance;
         if (um == null || !um.HasFlashlight || Time.timeScale <= 0f) return;
-        if (style == null) style = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold };
+        if (style == null)
+            style = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+        style.fontSize = Mathf.Clamp(Mathf.RoundToInt(Screen.height / 54f), 14, 28);   // ~20 pÅ™i 1080p
 
         int m = (int)(Charge / 60f), s = (int)(Charge % 60f);
+        string text = $"SvÃ­tilna [T]: {(IsOn ? "ZAP" : "VYP")}  {m}:{s:00}  |  baterie: {SpareBatteries}";
+
+        float w = 600f, h = style.fontSize * 1.6f;
+        Rect r = new Rect((Screen.width - w) * 0.5f, Screen.height - h - 20f, w, h);
+
+        // jemnÃ½ stÃ­n, aÅ¥ je text ÄitelnÃ½ i na svÄ›tlÃ©m pozadÃ­
+        style.normal.textColor = new Color(0f, 0f, 0f, 0.8f);
+        GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), text, style);
+
         style.normal.textColor = Charge < 20f ? new Color(1f, 0.4f, 0.4f) : Color.white;
-        GUI.Label(new Rect(20, Screen.height - 50, 500, 30),
-            $"Svítilna [T]: {(IsOn ? "ZAP" : "VYP")}  {m}:{s:00}  |  baterie: {SpareBatteries}", style);
+        GUI.Label(r, text, style);
     }
 }

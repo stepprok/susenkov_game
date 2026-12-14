@@ -45,7 +45,7 @@ public class HelpScreenUI : MonoBehaviour
 
     private GameObject overlay;
     private Sprite rounded;
-    private Sprite iconCookie, iconSwap, iconCoin, iconUpgrade, iconMouse, iconArrow, iconBus, iconHouse;
+    private Sprite iconCookie, iconSwap, iconCoin, iconUpgrade, iconMouse, iconArrow, iconBus, iconHouse, iconVacuum, iconFlashlight;
     private bool isOpen;
     private float previousTimeScale = 1f;
 
@@ -150,7 +150,7 @@ public class HelpScreenUI : MonoBehaviour
         var card = NewUI("Card", overlay.transform);
         var cardRt = card.GetComponent<RectTransform>();
         cardRt.anchorMin = cardRt.anchorMax = cardRt.pivot = new Vector2(0.5f, 0.5f);
-        cardRt.sizeDelta = new Vector2(1400, 1040);
+        cardRt.sizeDelta = new Vector2(1400, 1060);
         var cardImg = card.AddComponent<Image>();
         cardImg.sprite = rounded;
         cardImg.type = Image.Type.Sliced;
@@ -220,7 +220,7 @@ public class HelpScreenUI : MonoBehaviour
         Keycap(r, "S", null, k, k, f);
         Keycap(r, "D", null, k, k, f);
 
-        r = ControlRow(col, "Běh (stojí výdrž) / skok");
+        r = ControlRow(col, "Běh / skok");
         Keycap(r, "Shift", null, 96, k, 20);
         Keycap(r, "Mezera", null, 110, k, 20);
 
@@ -270,6 +270,37 @@ public class HelpScreenUI : MonoBehaviour
         GoalRow(col, iconUpgrade, 4, "Vylepši postavu");
         GoalRow(col, iconBus, 5, "Dosáhni lvl 8 a 15 a odemkni další části města");
         GoalRow(col, iconHouse, 6, "Domy se <b>zlatým obrysem</b> jdou otevřít – vejdi dovnitř klávesou E");
+
+        var line = NewUI("Line", col);
+        line.AddComponent<Image>().color = new Color(accentColor.r, accentColor.g, accentColor.b, 0.45f);
+        line.AddComponent<LayoutElement>().preferredHeight = 2;
+
+        InfoRow(col, iconVacuum, "Vysavač", "koupíš ve vylepšeních (U)",
+            "Klávesou <b>V</b> ho vezmeš do ruky. Drž <b>levé tlačítko myši</b> a sušenky před tebou se samy přitáhnou do batohu (dosah 6 m, přes zdi nesaje).");
+        InfoRow(col, iconFlashlight, "Svítilna", "koupíš ve vylepšeních (U)",
+            "Klávesou <b>T</b> ji zapneš a vypneš. Baterie vydrží 3 minuty a po vybití se sama vymění za náhradní. Stav vidíš vlevo dole.");
+    }
+
+    private void InfoRow(Transform column, Sprite icon, string title, string hint, string body)
+    {
+        var row = NewUI("InfoRow", column);
+        row.AddComponent<LayoutElement>().minHeight = 100;
+        var hlg = row.AddComponent<HorizontalLayoutGroup>();
+        hlg.spacing = 20;
+        hlg.childAlignment = TextAnchor.MiddleLeft;
+        hlg.childControlWidth = true;
+        hlg.childControlHeight = true;
+        hlg.childForceExpandWidth = false;
+        hlg.childForceExpandHeight = false;
+
+        Icon(row.transform, icon, 60);
+
+        string accent = ColorUtility.ToHtmlStringRGB(accentColor);
+        string muted = ColorUtility.ToHtmlStringRGB(mutedColor);
+        var t = Text(row.transform,
+            $"<color=#{accent}><b>{title}</b></color>  <size=80%><color=#{muted}>{hint}</color></size>\n{body}",
+            22, textColor, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
+        t.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
     }
 
     // ------------------------------------------------------------------
@@ -338,7 +369,7 @@ public class HelpScreenUI : MonoBehaviour
     private void GoalRow(Transform column, Sprite icon, int number, string text)
     {
         var row = NewUI("GoalRow", column);
-        row.AddComponent<LayoutElement>().minHeight = 96;
+        row.AddComponent<LayoutElement>().minHeight = 72;
         var hlg = row.AddComponent<HorizontalLayoutGroup>();
         hlg.spacing = 24;
         hlg.childAlignment = TextAnchor.MiddleLeft;
@@ -347,10 +378,10 @@ public class HelpScreenUI : MonoBehaviour
         hlg.childForceExpandWidth = false;
         hlg.childForceExpandHeight = false;
 
-        Icon(row.transform, icon, 80);
+        Icon(row.transform, icon, 60);
 
         string accent = ColorUtility.ToHtmlStringRGB(accentColor);
-        var t = Text(row.transform, $"<color=#{accent}><b>{number}.</b></color>  {text}", 28,
+        var t = Text(row.transform, $"<color=#{accent}><b>{number}.</b></color>  {text}", 26,
             textColor, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
         t.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
     }
@@ -456,6 +487,8 @@ public class HelpScreenUI : MonoBehaviour
         iconBus = busImage != null ? busImage : MakeIcon(128, BusShader);
         iconArrow = MakeIcon(128, ArrowShader);
         iconHouse = MakeIcon(128, HouseShader);
+        iconVacuum = MakeIcon(128, VacuumShader);
+        iconFlashlight = MakeIcon(128, FlashlightShader);
     }
 
     private static readonly Vector2[] Chips =
@@ -537,6 +570,33 @@ public class HelpScreenUI : MonoBehaviour
         if (InTri(x, y, 0f, 0.88f, -0.85f, 0.10f, 0.85f, 0.10f)) return new Color(0.80f, 0.32f, 0.25f, 1f); // střecha
         if (InBox(x, y, 0f, -0.37f, 0.62f, 0.47f)) return new Color(0.93f, 0.86f, 0.72f, 1f);
         if (InBox(x, y, 0f, -0.37f, 0.70f, 0.55f)) return gold; // obrys
+        return Clear;
+    }
+
+    private static Color VacuumShader(float x, float y)
+    {
+        var red = new Color(0.85f, 0.20f, 0.20f, 1f);
+        var grey = new Color(0.62f, 0.65f, 0.70f, 1f);
+        var dark = new Color(0.20f, 0.20f, 0.25f, 1f);
+        if (InBox(x, y, 0.80f, 0f, 0.07f, 0.34f)) return dark;                    // ústí
+        if (InBox(x, y, 0.52f, 0f, 0.22f, 0.13f)) return grey;                    // hubice
+        if (InBox(x, y, -0.28f, 0.50f, 0.07f, 0.20f) ||
+            InBox(x, y, -0.10f, 0.66f, 0.25f, 0.06f)) return dark;                // rukojeť
+        if (InCircle(x, y, -0.55f, -0.40f, 0.16f) ||
+            InCircle(x, y, 0.10f, -0.40f, 0.16f)) return dark;                    // kola
+        if (InBox(x, y, -0.15f, -0.02f, 0.52f, 0.34f)) return red;                // tělo
+        return Clear;
+    }
+
+    private static Color FlashlightShader(float x, float y)
+    {
+        var dark = new Color(0.20f, 0.21f, 0.27f, 1f);
+        var metal = new Color(0.75f, 0.78f, 0.84f, 1f);
+        if (InBox(x, y, -0.52f, 0f, 0.36f, 0.14f)) return dark;                   // tělo
+        if (InBox(x, y, -0.06f, 0f, 0.10f, 0.24f)) return metal;                  // hlava
+        if (InTri(x, y, 0.08f, 0.20f, 0.95f, 0.70f, 0.95f, -0.70f) ||
+            InTri(x, y, 0.08f, 0.20f, 0.08f, -0.20f, 0.95f, -0.70f))
+            return new Color(1f, 0.92f, 0.50f, 0.6f);                              // paprsek
         return Clear;
     }
 

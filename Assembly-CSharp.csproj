@@ -70,9 +70,11 @@
     <Compile Include="Assets\Assets\Player\Scripts\IInputManager.cs" />
     <Compile Include="Assets\Assets\Player\Scripts\FirstPersonController.cs" />
     <Compile Include="Assets\Assets\Player\Scripts\States\PlayerLedgeGrabState.cs" />
+    <Compile Include="Assets\Scripts\CookieProgress.cs" />
     <Compile Include="Assets\Scripts\weathersystem.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\Benchmark02.cs" />
     <Compile Include="Assets\Scripts\MainMenuMusic.cs" />
+    <Compile Include="Assets\Scripts\BoatTrigger.cs" />
     <Compile Include="Assets\Assets\Player\Scripts\InputManager.cs" />
     <Compile Include="Assets\Scripts\HUDManager.cs" />
     <Compile Include="Assets\Scripts\StaminaManager.cs" />
@@ -196,6 +198,7 @@
     <None Include="Assets\TextMesh Pro\Shaders\TMP_SDF SpaceWarp.shader" />
     <None Include="Assets\Assets\City\Render_Pipeline_Convert\Render_Pipeline_Instructions_Unity_6.txt" />
     <None Include="Assets\TextMesh Pro\Shaders\SDFFunctions.hlsl" />
+    <None Include="Assets\Material\susenka s ksichtem\README.txt" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_SDF-Surface.shader" />
     <None Include="Assets\TextMesh Pro\Shaders\TMP_Bitmap-Custom-Atlas.shader" />
     <None Include="Assets\RealRiver.shader" />

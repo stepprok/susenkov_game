@@ -8,7 +8,7 @@ using UnityEngine.InputSystem;
 public class DevMenu : MonoBehaviour
 {
     bool open;
-    Rect win = new Rect(40, 40, 320, 470);
+    Rect win = new Rect(40, 40, 340, 560);
     string customMoney = "1000000";
     string customLevels = "1";
     string info = "";
@@ -92,6 +92,11 @@ public class DevMenu : MonoBehaviour
         if (GUILayout.Button("Level 1")) SetLevel(1);
 
         GUILayout.Space(6);
+        GUILayout.Label("Tovarna  (" + CookieProgress.Format(CookieProgress.Total) + " / " + CookieProgress.Format(CookieProgress.Goal) + " susenek)");
+        if (GUILayout.Button("Odemknout tovarnu (level + 10k susenek)")) UnlockFactory();
+        if (GUILayout.Button("+1000 susenek do postupu")) { CookieProgress.Add(1000); info = "+1000 susenek do postupu"; }
+
+        GUILayout.Space(6);
         GUILayout.Label("Batoh / vybaveni");
         if (GUILayout.Button("+20 slotu batohu")) { if (inv != null) { inv.capacity += 20; inv.UpdateUI(); } }
         if (GUILayout.Button("Naplnit batoh susenkami")) FillCookies();
@@ -124,6 +129,17 @@ public class DevMenu : MonoBehaviour
         if (lm == null) return;
         lm.SetProgress(Mathf.Max(0, (level - 1) * Mathf.Max(1, lm.upgradesPerLevel)));
         info = "Level " + lm.currentLevel;
+    }
+
+    // splni obe podminky vstupu do tovarny: level z Teleporteru + cilovy pocet sebranych susenek
+    void UnlockFactory()
+    {
+        var lm = LevelManager.Instance;
+        var tp = FindFirstObjectByType<Teleporter>();
+        int needLevel = tp != null ? tp.requiredLevel : 20;
+        if (lm != null && lm.currentLevel < needLevel) SetLevel(needLevel);
+        CookieProgress.Set(Mathf.Max(CookieProgress.Total, CookieProgress.Goal));
+        info = "Tovarna odemcena";
     }
 
     void FillCookies()
