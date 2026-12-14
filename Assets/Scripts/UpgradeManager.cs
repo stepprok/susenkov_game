@@ -4,7 +4,7 @@ using UnityEngine;
 using TMPro;
 using UnityEngine.InputSystem;
 
-public enum UpgradeId { Backpack, FastHands, BigHands, Stamina, Vacuum, Flashlight, Battery }
+public enum UpgradeId { Backpack, FastHands, BigHands, Stamina /* nepoužité – index kvůli savům */, Vacuum, Flashlight, Battery }
 
 [Serializable]
 public class UpgradeDef
@@ -44,14 +44,12 @@ public class UpgradeManager : MonoBehaviour
 
     [Header("Efekty")]
     public int slotsPerUpgrade = 20;
-    public float pickupCooldownBase = 1.0f;   // pauza mezi sebráním na levelu 0
-    public float pickupCooldownStep = 0.15f;  // o kolik ji zkrátí každý level Rychlých rukou
+    public float pickupCooldownBase = 1.0f;
+    public float pickupCooldownStep = 0.15f;
     public float pickupCooldownMin = 0.1f;
-    public float staminaPerLevel = 25f;       // +max výdrže za level
 
     private readonly int[] levels = new int[Enum.GetValues(typeof(UpgradeId)).Length];
     private bool isUpgradeMenuOpen;
-    private float baseStamina = 100f;
 
     public IReadOnlyList<UpgradeDef> Defs => upgrades;
     public int SelectedIndex { get; private set; }
@@ -70,15 +68,32 @@ public class UpgradeManager : MonoBehaviour
     public float PickupCooldown => Mathf.Max(pickupCooldownMin, pickupCooldownBase - pickupCooldownStep * GetLevel(UpgradeId.FastHands));
     public int PickupCount => 1 + GetLevel(UpgradeId.BigHands);
 
-    /// <summary>Počet koupených upgradů (bez baterií) – pro kolečko levelu.</summary>
+    /// <summary>Počet koupených upgradů (bez baterií) – pro kolečko levelu v UpgradeUI.</summary>
     public int TotalPurchased
     {
-        get { int s = 0; foreach (var d in upgrades) if (!d.consumable) s += levels[(int)d.id]; return s; }
+        get
+        {
+            int s = 0;
+            foreach (var d in upgrades)
+                if (!d.consumable) s += levels[(int)d.id];
+            return s;
+        }
     }
 
-    public bool IsMaxed(int i) { var d = upgrades[i]; return d.maxLevel > 0 && levels[(int)d.id] >= d.maxLevel; }
+    public bool IsMaxed(int i)
+    {
+        var d = upgrades[i];
+        return d.maxLevel > 0 && levels[(int)d.id] >= d.maxLevel;
+    }
+
     public bool IsUnlocked(int i) => upgrades[i].id != UpgradeId.Battery || HasFlashlight;
-    public float GetCost(int i) { var d = upgrades[i]; return d.baseCost * Mathf.Pow(d.costMultiplier, levels[(int)d.id]); }
+
+    public float GetCost(int i)
+    {
+        var d = upgrades[i];
+        return d.baseCost * Mathf.Pow(d.costMultiplier, levels[(int)d.id]);
+    }
+
     public float GetCurrentUpgradeCost() => GetCost(IndexOf(UpgradeId.Backpack));
 
     public bool CanBuy(int i)
@@ -89,7 +104,8 @@ public class UpgradeManager : MonoBehaviour
 
     private int IndexOf(UpgradeId id)
     {
-        for (int i = 0; i < upgrades.Count; i++) if (upgrades[i].id == id) return i;
+        for (int i = 0; i < upgrades.Count; i++)
+            if (upgrades[i].id == id) return i;
         return 0;
     }
 
@@ -103,20 +119,20 @@ public class UpgradeManager : MonoBehaviour
                 int cap = inv != null ? inv.capacity : 0;
                 return $"Kapacita {cap} → {cap + slotsPerUpgrade} slotů";
             case UpgradeId.FastHands:
-                return IsMaxed(i) ? $"Pauza mezi sběry {PickupCooldown:F2} s (max)"
+                return IsMaxed(i)
+                    ? $"Pauza mezi sběry {PickupCooldown:F2} s (max)"
                     : $"Pauza mezi sběry {PickupCooldown:F2} s → {Mathf.Max(pickupCooldownMin, pickupCooldownBase - pickupCooldownStep * (lvl + 1)):F2} s";
             case UpgradeId.BigHands:
                 return $"Sebereš najednou {PickupCount} → {PickupCount + 1} sušenek";
-            case UpgradeId.Stamina:
-                return $"Max. výdrž {baseStamina + staminaPerLevel * lvl:F0} → {baseStamina + staminaPerLevel * (lvl + 1):F0}";
             case UpgradeId.Vacuum:
                 return "[V] vzít do ruky, drž LMB a vysávej";
             case UpgradeId.Flashlight:
                 return "[T] zapnout/vypnout, obsahuje 1 baterii";
             case UpgradeId.Battery:
                 int spare = FlashlightController.Instance != null ? FlashlightController.Instance.SpareBatteries : 0;
-                return HasFlashlight ? $"Zásoba {spare} ks, jedna svítí {(FlashlightController.Instance != null ? FlashlightController.Instance.batterySeconds : 0):F0} s"
-                                     : "Nejdřív kup svítilnu";
+                return HasFlashlight
+                    ? $"Zásoba {spare} ks, jedna svítí {(FlashlightController.Instance != null ? FlashlightController.Instance.batterySeconds : 0):F0} s"
+                    : "Nejdřív kup svítilnu";
         }
         return "";
     }
@@ -132,15 +148,10 @@ public class UpgradeManager : MonoBehaviour
     {
         if (upgradeUI != null) upgradeUI.SetActive(false);
 
-        if (StaminaSystem.Instance != null) baseStamina = StaminaSystem.Instance.maxStamina;
-
-        // přidá vysavač a svítilnu na hráče, pokud tam ještě nejsou
         var p = GameObject.FindGameObjectWithTag("Player");
         GameObject host = p != null ? p : gameObject;
         if (FlashlightController.Instance == null) host.AddComponent<FlashlightController>();
         if (CookieVacuum.Instance == null) host.AddComponent<CookieVacuum>();
-
-        ApplyEffects(false);
     }
 
     private void Update()
@@ -184,7 +195,7 @@ public class UpgradeManager : MonoBehaviour
 
     // ---- nákup ----
     public void BuySelected() => Buy(SelectedIndex);
-    public void BuyInventoryUpgrade() => Buy(IndexOf(UpgradeId.Backpack)); // zpětná kompatibilita
+    public void BuyInventoryUpgrade() => Buy(IndexOf(UpgradeId.Backpack));
 
     public bool Buy(int i)
     {
@@ -200,15 +211,17 @@ public class UpgradeManager : MonoBehaviour
 
         switch (d.id)
         {
-            case UpgradeId.Backpack: inv.capacity += slotsPerUpgrade; break;
-            case UpgradeId.Stamina: ApplyEffects(true); break;
+            case UpgradeId.Backpack:
+                inv.capacity += slotsPerUpgrade;
+                break;
             case UpgradeId.Flashlight:
             case UpgradeId.Battery:
                 if (FlashlightController.Instance != null) FlashlightController.Instance.AddBattery();
                 break;
         }
 
-        if (!d.consumable && LevelManager.Instance != null) LevelManager.Instance.AddUpgradeProgress();
+        if (!d.consumable && LevelManager.Instance != null)
+            LevelManager.Instance.AddUpgradeProgress();
 
         Version++;
         inv.UpdateUI();
@@ -224,14 +237,6 @@ public class UpgradeManager : MonoBehaviour
         return false;
     }
 
-    private void ApplyEffects(bool bonusNow)
-    {
-        var st = StaminaSystem.Instance;
-        if (st == null) return;
-        st.maxStamina = baseStamina + staminaPerLevel * GetLevel(UpgradeId.Stamina);
-        if (bonusNow) st.AddStamina(staminaPerLevel);
-    }
-
     // ---- ukládání ----
     public int[] GetLevelsCopy() => (int[])levels.Clone();
 
@@ -240,13 +245,54 @@ public class UpgradeManager : MonoBehaviour
     {
         Array.Clear(levels, 0, levels.Length);
         if (src != null && src.Length > 0)
-            for (int i = 0; i < levels.Length && i < src.Length; i++) levels[i] = Mathf.Max(0, src[i]);
+            for (int i = 0; i < levels.Length && i < src.Length; i++)
+                levels[i] = Mathf.Max(0, src[i]);
         else
             levels[(int)UpgradeId.Backpack] = Mathf.Max(0, legacyBackpack);
 
-        ApplyEffects(false);
         Version++;
         UpdateUI();
+    }
+
+    /// <summary>
+    /// Dev / cheat: nastaví celkový počet koupených upgradů tak, aby UpgradeUI
+    /// (kolečko levelu z TotalPurchased) sedělo s LevelManagerem.
+    /// Přebytek jde do batohu (neomezený level); maxované upgrady se naplní.
+    /// </summary>
+    public void DevForceProgress(int totalPurchased)
+    {
+        totalPurchased = Mathf.Max(0, totalPurchased);
+        Array.Clear(levels, 0, levels.Length);
+
+        int remaining = totalPurchased;
+
+        // nejdřív maxni omezené ne-consumable upgrady (rychlé/velké ruce, vysavač, svítilna)
+        foreach (var d in upgrades)
+        {
+            if (d.consumable) continue;
+            if (d.id == UpgradeId.Backpack) continue;
+            if (d.maxLevel <= 0) continue;
+
+            int take = Mathf.Min(remaining, d.maxLevel);
+            levels[(int)d.id] = take;
+            remaining -= take;
+        }
+
+        // zbytek do batohu (maxLevel 0 = neomezeně) + dorovnej kapacitu inventáře
+        levels[(int)UpgradeId.Backpack] = remaining;
+
+        var inv = InventoryManager.Instance;
+        if (inv != null)
+        {
+            // výchozí kapacita + sloty za každý level batohu
+            int baseCap = 20;
+            inv.capacity = baseCap + levels[(int)UpgradeId.Backpack] * slotsPerUpgrade;
+            inv.UpdateUI();
+        }
+
+        Version++;
+        UpdateUI();
+        OnUpgradePurchased?.Invoke();
     }
 
     private void UpdateUI()

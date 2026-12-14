@@ -27,6 +27,14 @@ public class NPCSpawner : MonoBehaviour
     public float despawnDistance = 80f;
     public bool avoidSpawnInView = true;  // nespawnovat přímo před kamerou
 
+    [Header("Před hráčem / za hráčem")]
+    [Range(0f, 1f)] public float frontBias = 0.85f;  // kolik NPC se objeví přímo před hráčem
+    public float frontAngle = 100f;                  // šířka výseče před hráčem
+    [Tooltip("NPC za zády dál než tolik metrů se smaže.")]
+    public float behindDespawnDistance = 30f;
+    [Tooltip("V záběru kamery se spawnuje až od této vzdálenosti.")]
+    public float viewMinDistance = 40f;
+
     [Header("Raycast na zem")]
     public float rayStartHeight = 100f;
     public float rayLength = 300f;
@@ -98,6 +106,8 @@ public class NPCSpawner : MonoBehaviour
     {
         float sqr = despawnDistance * despawnDistance;
         Vector3 p = player.position;
+        Vector3 forward = PlayerForward();
+        float behindSqr = behindDespawnDistance * behindDespawnDistance;
 
         for (int i = activeNPCs.Count - 1; i >= 0; i--)
         {
@@ -106,12 +116,20 @@ public class NPCSpawner : MonoBehaviour
 
             Vector3 d = npc.transform.position - p;
             d.y = 0f;
-            if (d.sqrMagnitude > sqr)
+            bool behindFar = d.sqrMagnitude > behindSqr && Vector3.Dot(forward, d) < 0f;
+            if (d.sqrMagnitude > sqr || behindFar)
             {
                 activeNPCs.RemoveAt(i);
                 Destroy(npc);
             }
         }
+    }
+
+    private Vector3 PlayerForward()
+    {
+        Vector3 f = player.forward;
+        f.y = 0f;
+        return f.sqrMagnitude < 0.01f ? Vector3.forward : f.normalized;
     }
 
     private IEnumerator SpawnNPCsGradually()
@@ -163,7 +181,10 @@ public class NPCSpawner : MonoBehaviour
         float minSq = minSpawnDistance * minSpawnDistance;
         float maxSq = maxSpawnDistance * maxSpawnDistance;
         float dist = Mathf.Sqrt(Random.Range(minSq, maxSq));
-        float angle = Random.Range(0f, Mathf.PI * 2f);
+        // většinou do výseče před hráčem, občas do boků, nikdy za záda
+        Vector3 forward = PlayerForward();
+        float half = Random.value < frontBias ? frontAngle * 0.5f : 90f;
+        float angle = Mathf.Atan2(forward.z, forward.x) + Random.Range(-half, half) * Mathf.Deg2Rad;
         float x = pp.x + Mathf.Cos(angle) * dist;
         float z = pp.z + Mathf.Sin(angle) * dist;
 
@@ -180,7 +201,7 @@ public class NPCSpawner : MonoBehaviour
         if (NPCWander.IsRiver(hit.point))
             return false;
 
-        if (avoidSpawnInView && cam != null)
+        if (avoidSpawnInView && cam != null && dist < viewMinDistance)
         {
             Vector3 vp = cam.WorldToViewportPoint(hit.point + Vector3.up);
             if (vp.z > 0f && vp.x > 0f && vp.x < 1f && vp.y > 0f && vp.y < 1f)

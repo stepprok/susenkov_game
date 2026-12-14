@@ -58,6 +58,7 @@
     <Compile Include="Assets\Editor\RiverExtendTool.cs" />
     <Compile Include="Assets\Editor\DoubleSidedMeshTool.cs" />
     <Compile Include="Assets\Assets\Player\Scripts\Editor\InputManagerEditor.cs" />
+    <Compile Include="Assets\Editor\AddMeshCollider.cs" />
     <Compile Include="Assets\Editor\BusStopGenerator.cs" />
     <Compile Include="Assets\Editor\MeshSplitterWindow.cs" />
     <Compile Include="Assets\Editor\MapLoaderEditor.cs" />

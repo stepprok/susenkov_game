@@ -93,6 +93,13 @@ if (settingsCanvas != null) settingsCanvas.SetActive(false);
         else accountManager.OpenPanel();
     }
 
+    public void OpenLeaderboard()
+    {
+        if (accountManager == null) accountManager = FindFirstObjectByType<AccountManager>();
+        if (accountManager != null) accountManager.OpenLeaderboard();
+        else Debug.LogWarning("MainMenuManager: ve scéně chybí AccountManager.");
+    }
+
     public void RefreshContinueButton() => RefreshButtons();
 
     public void RefreshButtons()
@@ -194,11 +201,12 @@ if (settingsCanvas != null) settingsCanvas.SetActive(false);
         Stretch(dim.GetComponent<RectTransform>());
         dim.AddComponent<Image>().color = dimColor;
 
-        // karta uprostřed
+        // karta vlevo
         var card = NewUI("Card", rootCanvas.transform);
         var cardRt = card.GetComponent<RectTransform>();
-        cardRt.anchorMin = cardRt.anchorMax = cardRt.pivot = new Vector2(0.5f, 0.5f);
-        cardRt.sizeDelta = new Vector2(560, 640);
+        cardRt.anchorMin = cardRt.anchorMax = cardRt.pivot = new Vector2(0f, 0.5f); // levý okraj
+        cardRt.sizeDelta = new Vector2(760, 730);                                   // šířka, výška
+        cardRt.anchoredPosition = new Vector2(120f, 0f);                            // mezera od okraje
         var cardImg = card.AddComponent<Image>();
         cardImg.sprite = rounded;
         cardImg.type = Image.Type.Sliced;
@@ -243,6 +251,9 @@ if (settingsCanvas != null) settingsCanvas.SetActive(false);
             ? PlayerProfile.Nickname.ToUpperInvariant()
             : "PŘIHLÁSIT SE", buttonColor, textColor, OpenAccount);
         accountLabel = accBtn.GetComponentInChildren<TextMeshProUGUI>();
+
+        // Žebříček
+        MakeMenuButton(card.transform, "ŽEBŘÍČEK", buttonColor, textColor, OpenLeaderboard);
 
         Spacer(card.transform, 6);
 

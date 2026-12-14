@@ -46,12 +46,7 @@ public class AccountManager : MonoBehaviour
     private Sprite ringSprite, circleSprite;
 
     //leaderboard
-    private GameObject corner, loginBtn, avatarBtn, lbBtn, lbRoot;
-    private RectTransform lbBtnRt;
-    private Image cornerCircle;
-    private RawImage cornerRaw;
-    private Text cornerLetter;
-    private string loadingUrl = "";
+    private GameObject lbRoot;
     private int lbTab;
     private Image lbTabWinsBg, lbTabSpeedBg;
     private Text lbTabWinsTxt, lbTabSpeedTxt, lbBody;
@@ -187,7 +182,6 @@ public class AccountManager : MonoBehaviour
 
         BuildProfileUI(canvasGO.transform);
         BuildLeaderboardUI(canvasGO.transform);
-BuildCorner(canvasGO.transform);
     }
 
     GameObject New(string n, Transform parent)
@@ -529,7 +523,6 @@ BuildCorner(canvasGO.transform);
             if (PlayerProfile.AvatarUrl == url)
 {
     if (profileRoot.activeSelf) ShowPhoto(avatarTex);
-    RefreshCorner();
 }
         }
     }
@@ -576,7 +569,6 @@ BuildCorner(canvasGO.transform);
         currentText.color = PlayerProfile.IsSet ? accent : Grey;
         logoutBtn.SetActive(PlayerProfile.IsSet);
         if (mainMenu) mainMenu.RefreshContinueButton();
-        RefreshCorner();
     }
 
     void Status(string s) { if (statusText) statusText.text = s; }
@@ -809,146 +801,6 @@ BuildCorner(canvasGO.transform);
         }
     }
 
-    void Update()
-{
-    if (corner == null) return;
-    bool show = mainMenu == null || mainMenu.mainMenuCanvas == null || mainMenu.mainMenuCanvas.activeInHierarchy;
-    if (corner.activeSelf != show) corner.SetActive(show);
-}
-
-static Color NickColor(string nick)
-{
-    int h = 17;
-    foreach (char c in nick) h = h * 31 + c;
-    return Color.HSVToRGB(Mathf.Abs(h % 360) / 360f, 0.55f, 0.75f);
-}
-
-RectTransform CornerChild(GameObject go, float w, float h)
-{
-    var rt = go.GetComponent<RectTransform>();
-    rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1, 0);
-    rt.sizeDelta = new Vector2(w, h);
-    return rt;
-}
-
-Button AddBtn(GameObject go, Graphic target, UnityEngine.Events.UnityAction a)
-{
-    var b = go.AddComponent<Button>();
-    b.targetGraphic = target;
-    var cb = b.colors;
-    cb.highlightedColor = new Color(1.2f, 1.2f, 1.2f, 1f);
-    cb.pressedColor = new Color(0.8f, 0.8f, 0.8f, 1f);
-    b.colors = cb;
-    b.onClick.AddListener(a);
-    return b;
-}
-
-void BuildCorner(Transform canvas)
-{
-    corner = New("Corner", canvas);
-    var crt = corner.GetComponent<RectTransform>();
-    crt.anchorMin = crt.anchorMax = crt.pivot = new Vector2(1, 0);
-    crt.anchoredPosition = new Vector2(-24, 24);
-    crt.sizeDelta = new Vector2(10, 10);
-    corner.transform.SetAsFirstSibling();   // pod ostatními panely
-
-    Color woodDark = new Color(0.20f, 0.11f, 0.05f);
-    Color wood = new Color(0.52f, 0.31f, 0.15f);
-
-    // ---- žebříček (kulaté tlačítko s pohárem)
-    lbBtn = New("LeaderboardBtn", corner.transform);
-    lbBtnRt = CornerChild(lbBtn, 84, 84);
-    var lbImg = lbBtn.AddComponent<Image>();
-    lbImg.sprite = circleSprite; lbImg.color = woodDark;
-    AddBtn(lbBtn, lbImg, OpenLeaderboard);
-    var lbIn = New("Inner", lbBtn.transform);
-    Stretch(lbIn.GetComponent<RectTransform>());
-    lbIn.GetComponent<RectTransform>().offsetMin = new Vector2(5, 5);
-    lbIn.GetComponent<RectTransform>().offsetMax = new Vector2(-5, -5);
-    var lbIn2 = lbIn.AddComponent<Image>();
-    lbIn2.sprite = circleSprite; lbIn2.color = wood; lbIn2.raycastTarget = false;
-    var ic = New("Icon", lbIn.transform);
-    var icrt = ic.GetComponent<RectTransform>();
-    icrt.anchorMin = icrt.anchorMax = icrt.pivot = new Vector2(0.5f, 0.5f);
-    icrt.sizeDelta = new Vector2(46, 46);
-    var icImg = ic.AddComponent<Image>();
-    icImg.sprite = MakeTrophy(128); icImg.preserveAspect = true; icImg.raycastTarget = false;
-
-    // ---- tlačítko přihlásit (nepřihlášený)
-    loginBtn = New("LoginBtn", corner.transform);
-    var lrt = CornerChild(loginBtn, 230, 60);
-    var limg = loginBtn.AddComponent<Image>();
-    limg.color = woodDark;
-    AddBtn(loginBtn, limg, OpenPanel);
-    var lin = New("Inner", loginBtn.transform);
-    Stretch(lin.GetComponent<RectTransform>());
-    lin.GetComponent<RectTransform>().offsetMin = new Vector2(4, 4);
-    lin.GetComponent<RectTransform>().offsetMax = new Vector2(-4, -4);
-    var lin2 = lin.AddComponent<Image>();
-    lin2.color = wood; lin2.raycastTarget = false;
-    var lt = New("Label", lin.transform).AddComponent<Text>();
-    lt.font = font; lt.text = "PŘIHLÁSIT SE"; lt.fontSize = 24; lt.fontStyle = FontStyle.Bold;
-    lt.alignment = TextAnchor.MiddleCenter; lt.color = new Color(1f, 0.93f, 0.75f); lt.raycastTarget = false;
-    Stretch(lt.rectTransform);
-
-    // ---- avatar (přihlášený)
-    avatarBtn = New("AvatarBtn", corner.transform);
-    CornerChild(avatarBtn, 84, 84);
-    var aimg = avatarBtn.AddComponent<Image>();
-    aimg.sprite = circleSprite; aimg.color = accent;
-    AddBtn(avatarBtn, aimg, () => OpenProfile());
-
-    var ain = New("Circle", avatarBtn.transform);
-    var airt = ain.GetComponent<RectTransform>();
-    Stretch(airt); airt.offsetMin = new Vector2(5, 5); airt.offsetMax = new Vector2(-5, -5);
-    cornerCircle = ain.AddComponent<Image>();
-    cornerCircle.sprite = circleSprite; cornerCircle.raycastTarget = false;
-    ain.AddComponent<Mask>().showMaskGraphic = true;
-
-    var raw = New("Photo", ain.transform);
-    Stretch(raw.GetComponent<RectTransform>());
-    cornerRaw = raw.AddComponent<RawImage>();
-    cornerRaw.raycastTarget = false; cornerRaw.enabled = false;
-
-    cornerLetter = New("Letter", ain.transform).AddComponent<Text>();
-    cornerLetter.font = font; cornerLetter.fontSize = 44; cornerLetter.fontStyle = FontStyle.Bold;
-    cornerLetter.alignment = TextAnchor.MiddleCenter; cornerLetter.color = Color.white;
-    cornerLetter.raycastTarget = false;
-    Stretch(cornerLetter.rectTransform);
-}
-
-void RefreshCorner()
-{
-    if (corner == null) return;
-    bool logged = PlayerProfile.IsSet;
-    avatarBtn.SetActive(logged);
-    loginBtn.SetActive(!logged);
-    lbBtnRt.anchoredPosition = new Vector2(logged ? -98 : -244, logged ? 0 : 12);
-    if (!logged) return;
-
-    string nick = PlayerProfile.Nickname;
-    cornerCircle.color = NickColor(nick);
-    cornerLetter.text = nick.Substring(0, 1).ToUpperInvariant();
-    cornerLetter.enabled = true;
-    cornerRaw.enabled = false;
-
-    string url = PlayerProfile.AvatarUrl;
-    if (string.IsNullOrEmpty(url)) return;
-
-    if (avatarTex != null && avatarTexUrl == url)
-    {
-        cornerRaw.texture = avatarTex;
-        cornerRaw.enabled = true;
-        cornerLetter.enabled = false;
-        cornerCircle.color = Color.white;
-    }
-    else if (loadingUrl != url)
-    {
-        loadingUrl = url;
-        StartCoroutine(LoadAvatar(url));
-    }
-}
-
 // ================================================ ŽEBŘÍČEK
 void BuildLeaderboardUI(Transform canvas)
 {
@@ -1024,30 +876,5 @@ void SetLbTab(int t)
     lbBody.text = head + "\n\nZatím není hotovo, brzy!\n\n"
         + "1.   ---\n2.   ---\n3.   ---\n4.   ---\n5.   ---";
 }
+}
 
-static Sprite MakeTrophy(int size)
-{
-    var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
-    var gold = new Color32(250, 196, 60, 255);
-    var dark = new Color32(200, 140, 30, 255);
-    var p = new Color32[size * size];
-    for (int y = 0; y < size; y++)
-        for (int x = 0; x < size; x++)
-        {
-            float u = ((x + 0.5f) / size) * 2f - 1f, v = ((y + 0.5f) / size) * 2f - 1f;
-            float au = Mathf.Abs(u);
-            Color32 c = new Color32(0, 0, 0, 0);
-            bool bowl = (v >= 0.15f && v <= 0.7f && au <= 0.5f) || (v < 0.15f && u * u + (v - 0.15f) * (v - 0.15f) <= 0.25f);
-            float hd = Mathf.Sqrt((au - 0.62f) * (au - 0.62f) + (v - 0.4f) * (v - 0.4f));
-            bool handle = au > 0.45f && hd < 0.2f && hd > 0.1f;
-            bool stem = au <= 0.1f && v >= -0.6f && v < -0.2f;
-            bool baseP = au <= 0.42f && v >= -0.8f && v < -0.6f;
-            if (bowl) c = gold;
-            else if (handle || stem) c = dark;
-            else if (baseP) c = dark;
-            p[y * size + x] = c;
-        }
-    tex.SetPixels32(p); tex.Apply();
-    return Sprite.Create(tex, new UnityEngine.Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
-}
-}

@@ -213,13 +213,25 @@ public class LoadingScreen : MonoBehaviour
 
     private static Texture[] LoadPictures()
     {
-        Texture2D[] found = Resources.LoadAll<Texture2D>("LoadingBackgrounds");
-        if (found.Length >= 2) return found;
+        // Musí být: Assets/Resources/LoadingBackgrounds/  (přesně tato cesta)
+        var list = new System.Collections.Generic.List<Texture>();
 
-        var list = new System.Collections.Generic.List<Texture>(found);
-        list.Add(MakeGradient(new Color32(0x3B, 0x1F, 0x5E, 255), new Color32(0x14, 0x15, 0x1F, 255)));
-        if (found.Length == 0)
+        // 1) Texture2D (Default / Default HDR)
+        foreach (var t in Resources.LoadAll<Texture2D>("LoadingBackgrounds"))
+            if (t != null && !list.Contains(t)) list.Add(t);
+
+        // 2) Sprite (Texture Type = Sprite) – často se jako Texture2D nenačte
+        foreach (var s in Resources.LoadAll<Sprite>("LoadingBackgrounds"))
+            if (s != null && s.texture != null && !list.Contains(s.texture)) list.Add(s.texture);
+
+        Debug.Log("[LoadingScreen] Nalezeno pozadí: " + list.Count + " (hledám Resources/LoadingBackgrounds)");
+
+        // aspoň 2 snímky kvůli wipe efektu – když je jen 1, zdvoj
+        if (list.Count == 1) list.Add(list[0]);
+
+        if (list.Count == 0)
         {
+            list.Add(MakeGradient(new Color32(0x3B, 0x1F, 0x5E, 255), new Color32(0x14, 0x15, 0x1F, 255)));
             list.Add(MakeGradient(new Color32(0x0F, 0x4C, 0x5C, 255), new Color32(0x14, 0x15, 0x1F, 255)));
             list.Add(MakeGradient(new Color32(0x7A, 0x3B, 0x12, 255), new Color32(0x1F, 0x14, 0x14, 255)));
         }
@@ -338,6 +350,7 @@ public class LoadingScreen : MonoBehaviour
         Stretch(rt);
         var img = rt.gameObject.AddComponent<SlashImage>();
         img.raycastTarget = false;
+        img.color = Color.white;
         return img;
     }
 
@@ -392,6 +405,7 @@ public class LoadingScreen : MonoBehaviour
 /// Obrázek přes celou plochu, odkrývaný šikmým řezem "/". Se stripeWidth &gt; 0
 /// kreslí jen proužek podél toho řezu.
 /// </summary>
+ [RequireComponent(typeof(CanvasRenderer))]
 public class SlashImage : MaskableGraphic
 {
     public float reveal = 1f;   // 0 = nic, 1 = celý obrázek
@@ -399,6 +413,7 @@ public class SlashImage : MaskableGraphic
     public float stripeWidth;
 
     private Texture picture;
+
     public override Texture mainTexture => picture != null ? picture : Texture2D.whiteTexture;
 
     public void Show(Texture tex, float amount)
@@ -406,8 +421,19 @@ public class SlashImage : MaskableGraphic
         picture = tex;
         reveal = amount;
         pan = 0f;
+        // důležité: přiřadit texturu na CanvasRenderer (bez toho UI často nic nevykreslí)
+        if (canvasRenderer != null && picture != null)
+            canvasRenderer.SetTexture(picture);
         SetMaterialDirty();
         SetVerticesDirty();
+    }
+
+    protected override void UpdateMaterial()
+    {
+        base.UpdateMaterial();
+        Texture tex = mainTexture;
+        if (tex != null)
+            canvasRenderer.SetTexture(tex);
     }
 
     protected override void OnPopulateMesh(VertexHelper vh)
@@ -416,8 +442,11 @@ public class SlashImage : MaskableGraphic
         if (reveal <= 0f || (stripeWidth > 0f && reveal >= 1f)) return;
 
         Rect r = rectTransform.rect;
+        // než se stihne layout, rect umí být 0 – přeskoč frame
+        if (r.width < 1f || r.height < 1f) return;
+
         float slant = r.height * 0.35f;
-        float edge = r.xMin - slant + reveal * (r.width + slant); // x řezu dole
+        float edge = r.xMin - slant + reveal * (r.width + slant);
 
         var poly = new List<Vector2>
         {
@@ -428,21 +457,26 @@ public class SlashImage : MaskableGraphic
         if (stripeWidth > 0f) poly = Clip(poly, r, slant, edge - stripeWidth, -1f);
         if (poly.Count < 3) return;
 
-        // vyplnit plochu bez deformace + rezerva 12 % na posun
-        float texAspect = (float)mainTexture.width / mainTexture.height;
+        Texture tex = mainTexture;
+        float texAspect = tex != null && tex.height > 0
+            ? (float)tex.width / tex.height
+            : 16f / 9f;
         float w = Mathf.Max(r.width, r.height * texAspect) * 1.12f;
         float h = w / texAspect;
         float shift = (Mathf.Clamp01(pan) - 0.5f) * (w - r.width);
 
+        Color32 c32 = color;
         foreach (Vector2 p in poly)
         {
-            var uv = new Vector2(0.5f + (p.x - r.center.x + shift) / w, 0.5f + (p.y - r.center.y) / h);
-            vh.AddVert(p, color, uv);
+            var uv = new Vector2(
+                0.5f + (p.x - r.center.x + shift) / w,
+                0.5f + (p.y - r.center.y) / h);
+            vh.AddVert(p, c32, uv);
         }
-        for (int i = 1; i < poly.Count - 1; i++) vh.AddTriangle(0, i, i + 1);
+        for (int i = 1; i < poly.Count - 1; i++)
+            vh.AddTriangle(0, i, i + 1);
     }
 
-    // ořízne polygon šikmou přímkou; keep = 1 nechá levou stranu, -1 pravou
     private static List<Vector2> Clip(List<Vector2> input, Rect r, float slant, float edge, float keep)
     {
         var output = new List<Vector2>();
@@ -452,7 +486,11 @@ public class SlashImage : MaskableGraphic
             float da = (edge + slant * (a.y - r.yMin) / r.height - a.x) * keep;
             float db = (edge + slant * (b.y - r.yMin) / r.height - b.x) * keep;
             if (da >= 0f) output.Add(a);
-            if ((da >= 0f) != (db >= 0f)) output.Add(Vector2.Lerp(a, b, da / (da - db)));
+            if ((da >= 0f) != (db >= 0f))
+            {
+                float t = da / (da - db);
+                output.Add(Vector2.Lerp(a, b, t));
+            }
         }
         return output;
     }

@@ -18,6 +18,7 @@ public class NPCTrader : MonoBehaviour
     [Tooltip("Šance v %, že NPC nebude chtít obchodovat (losuje se jednou pro každé NPC).")]
     [Range(0f, 100f)] public float refuseChance = 30f;
     private bool? willingToTrade; // null = ještě nelosováno
+    private bool leaving;         // už vybuchuje nebo mizí v zemi
 
     [Header("Násobky cen podle vzácnosti (Běžné zůstávají na 1×)")]
     [Tooltip("Neobvyklé věci (třída 3-4)")]
@@ -131,7 +132,7 @@ public class NPCTrader : MonoBehaviour
 
     private void OnMouseDown()
     {
-        if (playerTransform == null) return;
+        if (playerTransform == null || leaving) return;
 
         float distance = Vector3.Distance(playerTransform.position, transform.position);
         if (distance <= interactDistance)
@@ -139,7 +140,11 @@ public class NPCTrader : MonoBehaviour
             SFX.Klik();
             if (willingToTrade == null) willingToTrade = Random.value * 100f >= refuseChance;
             if (willingToTrade == false)
+            {
+                leaving = true;
                 TraderUI.Ensure().OpenRefusal(this); // "Nemám zájem."
+                NPCEffects.SinkDown(gameObject);
+            }
             else if (TraderUI.Instance != null)
                 TraderUI.Instance.Open(this, generatedOffers);
             else if (ShopManager.Instance != null)
@@ -150,6 +155,8 @@ public class NPCTrader : MonoBehaviour
     public void OnTradeComplete()
     {
         SFX.NakupProdej();
+        leaving = true;
+        NPCEffects.Explode(gameObject);
         Destroy(gameObject, 0.2f);
         QuestManager.Instance?.NotifyTrade();
     }

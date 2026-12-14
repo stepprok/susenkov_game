@@ -138,7 +138,7 @@ public class PauseMenuUI : MonoBehaviour
         if (settingsWasOpenLastFrame)
         {
             settingsWasOpenLastFrame = false;
-            if (card != null) card.SetActive(true);
+            if (overlay != null) overlay.SetActive(true);
             ForceFreeCursor();
             Select(selected);
             return;
@@ -199,7 +199,8 @@ public class PauseMenuUI : MonoBehaviour
             sm = go.AddComponent<SettingsManager>();
         }
 
-        if (card != null) card.SetActive(false);
+        // celé pauzové menu schovat, jinak překrývá nastavení a blokuje myš
+        if (overlay != null) overlay.SetActive(false);
         ForceFreeCursor();
 
         try
@@ -209,14 +210,14 @@ public class PauseMenuUI : MonoBehaviour
         catch (System.Exception e)
         {
             Debug.LogError("[Pause] OpenSettings selhalo: " + e);
-            if (card != null) card.SetActive(true);
+            if (overlay != null) overlay.SetActive(true);
             return;
         }
 
         if (!SettingsManager.IsOpen)
         {
             Debug.LogWarning("[Pause] Settings se neotevřelo, vracím kartu pauzy.");
-            if (card != null) card.SetActive(true);
+            if (overlay != null) overlay.SetActive(true);
         }
     }
 

@@ -117,7 +117,9 @@
     <Compile Include="Assets\Assets\Player\Scripts\PlayerStateFactory.cs" />
     <Compile Include="Assets\Scripts\BusStopData.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_TextInfoDebugTool.cs" />
+    <Compile Include="Assets\Scripts\SlidingDoors.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\VertexShakeA.cs" />
+    <Compile Include="Assets\Scripts\SlidingDoor.cs" />
     <Compile Include="Assets\Scripts\DynamicCookieSpanwer.cs" />
     <Compile Include="Assets\Scripts\BackpackUI.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\Benchmark01_UGUI.cs" />
@@ -138,6 +140,7 @@
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\Benchmark01.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TextMeshSpawner.cs" />
     <Compile Include="Assets\Scripts\Stall.cs" />
+    <Compile Include="Assets\Scripts\NPCEffects.cs" />
     <Compile Include="Assets\Scripts\DevAccess.cs" />
     <Compile Include="Assets\Scripts\MainMenuManager.cs" />
     <Compile Include="Assets\Scripts\PuaseMenuUI.cs" />
@@ -174,6 +177,7 @@
     <Compile Include="Assets\Scripts\DistanceRenderCulling.cs" />
     <Compile Include="Assets\Scripts\HouseInteriorBuilder.cs" />
     <Compile Include="Assets\Assets\People\CityPeople\Demo_Scenes\Scripts\PackageExporterRefs.cs" />
+    <Compile Include="Assets\Scripts\CornerLogos.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TextMeshProFloatingText.cs" />
     <Compile Include="Assets\Scripts\AccountManager.cs" />
     <Compile Include="Assets\Scripts\ItemCatalog.cs" />

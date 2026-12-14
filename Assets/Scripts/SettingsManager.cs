@@ -113,8 +113,6 @@ public class SettingsManager : MonoBehaviour
         list.Add(new Opt("houseDist", "Domy v dálce", 2,
             new[] { "100 m", "200 m", "350 m", "500 m", "Vždy" },
             new float[] { 100, 200, 350, 500, 0 }, new[] { 0, 1, 2, 3, 4 }));
-        list.Add(new Opt("npc", "Počet NPC", 2, new[] { "5", "15", "30", "50", "80" },
-            new float[] { 5, 15, 30, 50, 80 }, new[] { 0, 1, 2, 3, 4 }));
         list.Add(new Opt("cookieAnim", "Padající sušenky", 2, new[] { "Vypnuto", "Zapnuto" }, null, null));
         list.Add(new Opt("rain", "Intenzita deště", 2, new[] { "Minimální", "Nízká", "Střední", "Vysoká", "Maximální" },
             new float[] { 500, 2000, 4000, 6000, 8000 }, new[] { 0, 1, 2, 3, 4 }));
@@ -273,9 +271,6 @@ public class SettingsManager : MonoBehaviour
         // DistanceRenderCulling se nepoužívá: mizení řeší kamera výše a vrstva Terrain zůstává
         var cull = FindFirstObjectByType<DistanceRenderCulling>();
         if (cull != null) cull.enabled = false;
-
-        var npc = FindFirstObjectByType<NPCSpawner>();
-        if (npc != null) npc.SetMaxNPCs((int)F("npc"));
 
         if (WeatherSystem.Instance != null)
             WeatherSystem.Instance.maxRainPerSecond = (int)F("rain");

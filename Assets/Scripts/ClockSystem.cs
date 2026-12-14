@@ -31,9 +31,10 @@ public class ClockSystem : MonoBehaviour
     [Tooltip("Optional second directional light used as a dim moon at night. Leave empty for no moon.")]
     public Light moon;
     [Tooltip("Sun brightness over the day. X = 0..1 of the day (0 = midnight, 0.5 = noon).")]
+    // Úsvit ~5:30, plný den ~6:30; stmívání od 19:00, tma ~20:00
     public AnimationCurve sunIntensity = new AnimationCurve(
-        new Keyframe(0f, 0f), new Keyframe(0.23f, 0f), new Keyframe(0.30f, 1f),
-        new Keyframe(0.70f, 1f), new Keyframe(0.77f, 0f), new Keyframe(1f, 0f));
+        new Keyframe(0f, 0f), new Keyframe(0.229f, 0f), new Keyframe(0.271f, 1f),
+        new Keyframe(0.792f, 1f), new Keyframe(0.833f, 0f), new Keyframe(1f, 0f));
     public Gradient sunColor = DefaultSunColor();
     [Tooltip("Max moon brightness (only used when a Moon light is set).")]
     public float moonMaxIntensity = 0.12f;
@@ -44,12 +45,12 @@ public class ClockSystem : MonoBehaviour
     public Gradient ambientColor = DefaultAmbient();
     [Tooltip("Multiplies the skybox brightness (Exposure). 0 at night = black sky.")]
     public AnimationCurve skyExposure = new AnimationCurve(
-        new Keyframe(0f, 0.03f), new Keyframe(0.23f, 0.03f), new Keyframe(0.30f, 1f),
-        new Keyframe(0.70f, 1f), new Keyframe(0.77f, 0.03f), new Keyframe(1f, 0.03f));
+        new Keyframe(0f, 0.03f), new Keyframe(0.229f, 0.03f), new Keyframe(0.271f, 1f),
+        new Keyframe(0.792f, 1f), new Keyframe(0.833f, 0.03f), new Keyframe(1f, 0.03f));
     [Tooltip("Reflection brightness over the day (reflections of the bright daytime sky also light up objects at night).")]
     public AnimationCurve reflectionIntensity = new AnimationCurve(
-        new Keyframe(0f, 0f), new Keyframe(0.23f, 0f), new Keyframe(0.30f, 1f),
-        new Keyframe(0.70f, 1f), new Keyframe(0.77f, 0f), new Keyframe(1f, 0f));
+        new Keyframe(0f, 0f), new Keyframe(0.229f, 0f), new Keyframe(0.271f, 1f),
+        new Keyframe(0.792f, 1f), new Keyframe(0.833f, 0f), new Keyframe(1f, 0f));
     [Tooltip("Fog colour over the day (only used if Fog is enabled in the Lighting window).")]
     public Gradient fogColor = DefaultFog();
 
@@ -60,7 +61,15 @@ public class ClockSystem : MonoBehaviour
     public int Minute => Mathf.FloorToInt((TimeOfDay - Mathf.Floor(TimeOfDay)) * 60f) % 60;
     /// <summary>0..1 through the day (0 = midnight, 0.5 = noon).</summary>
     public float NormalizedDay => TimeOfDay / 24f;
-    public bool IsNight => Hour < 6 || Hour >= 20;
+    /// <summary>Noc: před 5:30 a od 19:00.</summary>
+    public bool IsNight
+    {
+        get
+        {
+            float t = TimeOfDay;
+            return t < 5.5f || t >= 19f;
+        }
+    }
 
     /// <summary>Set by WeatherSystem: 1 = clear sky, lower = overcast/dark (dims sun, ambient, sky).</summary>
     public float LightMultiplier { get; set; } = 1f;
@@ -213,15 +222,30 @@ public class ClockSystem : MonoBehaviour
     }
 
     private static Gradient DefaultSunColor() => Make(
-        (0f, new Color(1f, 0.6f, 0.4f)), (0.25f, new Color(1f, 0.6f, 0.35f)), (0.35f, new Color(1f, 0.95f, 0.85f)),
-        (0.65f, new Color(1f, 0.95f, 0.85f)), (0.75f, new Color(1f, 0.55f, 0.3f)), (1f, new Color(1f, 0.6f, 0.4f)));
+        (0f, new Color(1f, 0.6f, 0.4f)),
+        (0.229f, new Color(1f, 0.55f, 0.3f)),   // 5:30 úsvit
+        (0.292f, new Color(1f, 0.95f, 0.85f)),  // ~7:00
+        (0.750f, new Color(1f, 0.95f, 0.85f)),
+        (0.792f, new Color(1f, 0.55f, 0.3f)),   // 19:00 stmívání
+        (0.850f, new Color(1f, 0.45f, 0.25f)),
+        (1f, new Color(1f, 0.6f, 0.4f)));
 
     private static Gradient DefaultAmbient() => Make(
-        (0f, new Color(0.02f, 0.03f, 0.07f)), (0.22f, new Color(0.03f, 0.04f, 0.09f)), (0.27f, new Color(0.45f, 0.32f, 0.3f)),
-        (0.35f, new Color(0.5f, 0.55f, 0.6f)), (0.65f, new Color(0.5f, 0.55f, 0.6f)), (0.73f, new Color(0.45f, 0.3f, 0.28f)),
-        (0.80f, new Color(0.03f, 0.04f, 0.09f)), (1f, new Color(0.02f, 0.03f, 0.07f)));
+        (0f, new Color(0.02f, 0.03f, 0.07f)),
+        (0.208f, new Color(0.03f, 0.04f, 0.09f)),  // 5:00
+        (0.229f, new Color(0.35f, 0.28f, 0.28f)),  // 5:30 úsvit
+        (0.271f, new Color(0.5f, 0.55f, 0.6f)),    // 6:30 den
+        (0.750f, new Color(0.5f, 0.55f, 0.6f)),
+        (0.792f, new Color(0.45f, 0.3f, 0.28f)),   // 19:00
+        (0.833f, new Color(0.03f, 0.04f, 0.09f)),  // 20:00 noc
+        (1f, new Color(0.02f, 0.03f, 0.07f)));
 
     private static Gradient DefaultFog() => Make(
-        (0f, new Color(0.03f, 0.04f, 0.08f)), (0.25f, new Color(0.35f, 0.3f, 0.35f)), (0.4f, new Color(0.6f, 0.7f, 0.8f)),
-        (0.6f, new Color(0.6f, 0.7f, 0.8f)), (0.75f, new Color(0.35f, 0.25f, 0.28f)), (0.82f, new Color(0.03f, 0.04f, 0.08f)), (1f, new Color(0.03f, 0.04f, 0.08f)));
+        (0f, new Color(0.03f, 0.04f, 0.08f)),
+        (0.229f, new Color(0.35f, 0.3f, 0.35f)),   // 5:30
+        (0.350f, new Color(0.6f, 0.7f, 0.8f)),
+        (0.700f, new Color(0.6f, 0.7f, 0.8f)),
+        (0.792f, new Color(0.35f, 0.25f, 0.28f)),  // 19:00
+        (0.850f, new Color(0.03f, 0.04f, 0.08f)),
+        (1f, new Color(0.03f, 0.04f, 0.08f)));
 }
