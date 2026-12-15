@@ -308,6 +308,7 @@ public class HouseEntrySystem : MonoBehaviour
 
         // vygeneruj úkol + odměnu v interiéru
         HouseInteriorMission.Begin(house, currentInterior, interiorExit);
+        QuestManager.Instance?.NotifyHouse();
 
         OnEnteredHouse?.Invoke(house);
         yield return Fade(0f);

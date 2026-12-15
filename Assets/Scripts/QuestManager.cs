@@ -8,14 +8,31 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Quest systém – panel vpravo dole, Q = skrýt/ukázat.
+///  - Na začátku je skryté CELÉ HUD (HUDManager + panel úkolů).
+///  - Nad aktuálním úkolem svítí značka (šipka + vzdálenost), aby hráč nebyl ztracený.
+///  - Prodej ve stánku (úkol "sell") ukáže HUD a všechny značky zmizí.
 /// Save: QuestManager.Instance.CaptureTo(saveData) / RestoreFrom(saveData)
 /// </summary>
 public class QuestManager : MonoBehaviour
 {
     public static QuestManager Instance;
 
+    /// <summary>true = HUD je vidět. Na začátku hry false, zapne se po prodeji ve stánku.</summary>
+    public static bool HudVisible { get; private set; } = true;
+
     [Header("Ovládání")]
     public Key toggleKey = Key.Q;
+
+    [Header("Značky úkolů (nad cílem)")]
+    public bool showMarkers = true;
+    [Tooltip("Výška značky nad cílem (metry).")]
+    public float markerHeight = 2.4f;
+    [Tooltip("Odsazení značky od okraje obrazovky (px), když je cíl mimo obraz.")]
+    public float markerEdgeMargin = 110f;
+    [Tooltip("Když jsi k cíli blíž než tohle (m), značka se schová.")]
+    public float markerHideDistance = 2.5f;
+    [Tooltip("Jak často se hledá nejbližší cíl (s).")]
+    public float markerTargetRefresh = 0.5f;
 
     [Header("Zvuky (volitelné)")]
     public AudioClip sfxQuestComplete;
@@ -63,6 +80,17 @@ public class QuestManager : MonoBehaviour
     private TextMeshProUGUI toastTitle, toastSub;
     private Coroutine toastRoutine;
 
+    // značka nad cílem
+    private Canvas markerCanvas;
+    private RectTransform markerCanvasRt, markerRt;
+    private TextMeshProUGUI markerArrow, markerLabel;
+    private Transform markerTarget;
+    private string markerTargetQuest;
+    private float markerRefreshTimer;
+    private bool markersCleared;   // po prodeji ve stánku už žádné značky
+    private Transform playerT;
+    private Camera cam;
+
     private bool panelVisible = true;
     private int lastCookieCount = -1;
     private AudioSource audioSrc;
@@ -82,6 +110,7 @@ public class QuestManager : MonoBehaviour
 
         BuildQuests();
         BuildUI();
+        BuildMarker();
         RefreshList();
     }
 
@@ -93,20 +122,31 @@ public class QuestManager : MonoBehaviour
     private void BuildQuests()
     {
         quests.Clear();
-        quests.Add(new Quest { id = "cookies", title = "Nasbírej 10 sušenek", target = 10, unlocked = true });
-        quests.Add(new Quest { id = "trade", title = "Směň s člověkem", target = 1, unlocked = false });
-        quests.Add(new Quest { id = "sell", title = "Prodej předmět v obchodě", target = 1, unlocked = false });
-        quests.Add(new Quest { id = "bus", title = "Projeď se autobusem", target = 1, unlocked = false });
-        quests.Add(new Quest { id = "zone2", title = "Odemkni druhou část města", target = 1, unlocked = false });
-        quests.Add(new Quest { id = "factory", title = "Zastav továrnu a zachraň město", target = 1, unlocked = false });
+
+        // pořadí = řetězec úkolů (každý odemkne další)
+        quests.Add(new Quest { id = "first",   title = "Seber první sušenku",          target = 1,  unlocked = true });
+        quests.Add(new Quest { id = "cookies", title = "Nasbírej 10 sušenek",          target = 10 });
+        quests.Add(new Quest { id = "trade",   title = "Směň s člověkem",              target = 1 });
+        quests.Add(new Quest { id = "house",   title = "Vejdi do domu",               target = 1 });
+        quests.Add(new Quest { id = "bus",     title = "Projeď se autobusem",          target = 1 });
+        quests.Add(new Quest { id = "sell",    title = "Prodej předmět v obchodě",     target = 1 });
+        quests.Add(new Quest { id = "zone2",   title = "Odemkni druhou část města",    target = 1 });
+        quests.Add(new Quest { id = "mystery", title = "Zjisti, co způsobuje kalamitu se sušenkami", target = 1 });
+        quests.Add(new Quest { id = "factory", title = "Zastav továrnu a zachraň město", target = 1 });
+
+        // na začátku je HUD skryté, dokud hráč neprodá ve stánku
+        HudVisible = false;
+        markersCleared = false;
+
         UpdateProgressLabels();
     }
 
     private void Update()
     {
-        if (Keyboard.current != null && Keyboard.current[toggleKey].wasPressedThisFrame)
+        if (Keyboard.current != null && Keyboard.current[toggleKey].wasPressedThisFrame && HudVisible)
             TogglePanel();
         SyncCookies();
+        UpdateMarker();
     }
 
     // ============================================================ SAVE / LOAD
@@ -158,16 +198,27 @@ public class QuestManager : MonoBehaviour
         lastCookieCount = -1; // ať SyncCookies znovu přepočítá
         UpdateProgressLabels();
         RefreshList();
+
+        // prodej už proběhl -> HUD je vidět a značky pryč
+        if (IsDone("sell")) RevealHud(true);
     }
 
     // ============================================================ PUBLIC API
 
     public void NotifyTrade() => ProgressById("trade");
+    public void NotifyHouse() => ProgressById("house");
     public void NotifySell() => ProgressById("sell");
     public void NotifyBus() => ProgressById("bus");
     public void NotifyUnlockZone2() => ProgressById("zone2");
     public void NotifyFactoryStopped() => ProgressById("factory");
+    public void NotifyCookieMystery() => ProgressById("mystery");
     public void NotifyCookies() => SyncCookies();
+
+    private bool IsDone(string id)
+    {
+        var q = Find(id);
+        return q != null && q.done;
+    }
 
     private void SyncCookies()
     {
@@ -176,8 +227,17 @@ public class QuestManager : MonoBehaviour
         if (count == lastCookieCount) return;
         lastCookieCount = count;
 
+        // 1) první sušenka (stačí jedna)
+        var first = Find("first");
+        if (first != null && !first.done && first.unlocked && count >= 1)
+        {
+            first.current = first.target;
+            CompleteQuest(first);
+        }
+
+        // 2) sušenky pro úkol "10 sušenek"
         var q = Find("cookies");
-        if (q == null || q.done) return;
+        if (q == null || q.done || !q.unlocked) return;
 
         int prev = q.current;
         q.current = Mathf.Min(count, q.target);
@@ -208,12 +268,22 @@ public class QuestManager : MonoBehaviour
         return null;
     }
 
+    private Quest ActiveQuest()
+    {
+        foreach (var q in quests)
+            if (q.unlocked && !q.done) return q;
+        return null;
+    }
+
     private void CompleteQuest(Quest q)
     {
         if (q.done) return;
         q.done = true;
         q.current = q.target;
         UpdateProgressLabels();
+
+        // prodej ve stánku = konec úvodu: ukaž HUD a zruš značky
+        if (q.id == "sell") RevealHud(false);
 
         PlaySfx(sfxQuestComplete, true);
         ShowToast("ÚKOL SPLNĚN", q.title, doneColor);
@@ -244,16 +314,34 @@ public class QuestManager : MonoBehaviour
         RefreshList();
     }
 
+    /// <summary>Ukáže HUD + panel úkolů a schová všechny značky.</summary>
+    private void RevealHud(bool instant)
+    {
+        HudVisible = true;
+        markersCleared = true;
+        markerTarget = null;
+        panelVisible = true;
+
+        if (panelGroup != null)
+        {
+            if (instant) panelGroup.alpha = 1f;
+            else StartCoroutine(FadeGroup(panelGroup, 1f, 0.8f));
+        }
+    }
+
     /// <summary>Kolik peněz dostane hráč za splnění úkolu. Uprav si podle chuti.</summary>
     private static float RewardFor(string id)
     {
         switch (id)
         {
+            case "first":    return 10f;
             case "cookies":  return 20f;
             case "trade":    return 20f;
-            case "sell":     return 25f;
+            case "house":    return 20f;
             case "bus":      return 20f;
             case "zone2":    return 50f;
+            case "sell":     return 25f;
+            case "mystery": return 50f;
             case "factory":  return 100f;
             default:         return 20f;
         }
@@ -274,6 +362,190 @@ public class QuestManager : MonoBehaviour
             else
                 q.progressLabel = q.done ? "hotovo" : "";
         }
+    }
+
+    // ============================================================ ZNAČKY NAD CÍLEM
+
+    /// <summary>Vrátí objekt, ke kterému má značka ukazovat pro daný úkol (nebo null).</summary>
+    private Transform FindTargetFor(Quest q)
+    {
+        if (q == null || playerT == null) return null;
+        Vector3 from = playerT.position;
+
+        switch (q.id)
+        {
+            case "first":
+            case "cookies":
+                return Nearest(ItemPickup.All, from);
+
+            case "trade":
+                return Nearest(FindObjectsByType<NPCTrader>(FindObjectsSortMode.None), from);
+
+            case "house":
+                return Nearest(FindObjectsByType<EnterableHouse>(FindObjectsSortMode.None), from);
+
+            case "bus":
+                return Nearest(FindObjectsByType<BusStopTrigger>(FindObjectsSortMode.None), from);
+
+            case "zone2":
+            {
+                var zone2 = new List<Component>();
+                foreach (var stop in FindObjectsByType<BusStopTrigger>(FindObjectsSortMode.None))
+                    if (stop.stopInfo != null && stop.stopInfo.worldIndex == 2) zone2.Add(stop);
+                return Nearest(zone2, from);
+            }
+
+            case "sell":
+                return Nearest(FindObjectsByType<Stall>(FindObjectsSortMode.None), from);
+
+            default:
+                return null;
+        }
+    }
+
+    private static Transform Nearest(IEnumerable<Component> items, Vector3 from)
+    {
+        Transform best = null;
+        float bestD = float.MaxValue;
+        foreach (var c in items)
+        {
+            if (c == null) continue;
+            float d = (c.transform.position - from).sqrMagnitude;
+            if (d < bestD) { bestD = d; best = c.transform; }
+        }
+        return best;
+    }
+
+    private void UpdateMarker()
+    {
+        if (markerRt == null) return;
+
+        // hráč a kamera
+        if (playerT == null)
+        {
+            var p = GameObject.FindGameObjectWithTag("Player");
+            if (p != null) playerT = p.transform;
+        }
+        if (cam == null) cam = Camera.main;
+
+        var active = ActiveQuest();
+        bool wantMarkers = showMarkers && !markersCleared && active != null && playerT != null && cam != null;
+        if (!wantMarkers)
+        {
+            SetMarker(false);
+            return;
+        }
+
+        // cíl: přepočítej, když se změní úkol, nebo po čase (sušenky se sbírají, NPC mizí)
+        markerRefreshTimer -= Time.unscaledDeltaTime;
+        if (markerRefreshTimer <= 0f || markerTargetQuest != active.id || markerTarget == null)
+        {
+            markerRefreshTimer = markerTargetRefresh;
+            markerTargetQuest = active.id;
+            markerTarget = FindTargetFor(active);
+        }
+
+        if (markerTarget == null)
+        {
+            SetMarker(false);
+            return;
+        }
+
+        // u cíle už značka není potřeba
+        float dist = Vector3.Distance(playerT.position, markerTarget.position);
+        if (dist < markerHideDistance)
+        {
+            SetMarker(false);
+            return;
+        }
+
+        float w = Screen.width, h = Screen.height;
+        Vector3 sp = cam.WorldToScreenPoint(markerTarget.position + Vector3.up * markerHeight);
+        bool behind = sp.z < 0f;
+        if (behind)
+        {
+            // cíl je za kamerou -> zrcadlově
+            sp.x = w - sp.x;
+            sp.y = h - sp.y;
+        }
+
+        Vector2 p2 = new Vector2(sp.x, sp.y);
+        Vector2 center = new Vector2(w * 0.5f, h * 0.5f);
+        bool onScreen = !behind
+            && p2.x >= markerEdgeMargin && p2.x <= w - markerEdgeMargin
+            && p2.y >= markerEdgeMargin && p2.y <= h - markerEdgeMargin;
+
+        float arrowAngle = 0f; // 0 = šipka dolů (nad cílem)
+        if (!onScreen)
+        {
+            // cíl mimo obraz -> šipka na okraji, ukazuje směrem k cíli
+            Vector2 dir = p2 - center;
+            if (dir.sqrMagnitude < 1f) dir = Vector2.down;
+            dir.Normalize();
+            arrowAngle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg + 90f;
+
+            float minX = markerEdgeMargin, maxX = w - markerEdgeMargin;
+            float minY = markerEdgeMargin, maxY = h - markerEdgeMargin;
+            float sx = Mathf.Abs(dir.x) > 0.0001f ? ((dir.x > 0 ? maxX : minX) - center.x) / dir.x : float.MaxValue;
+            float sy = Mathf.Abs(dir.y) > 0.0001f ? ((dir.y > 0 ? maxY : minY) - center.y) / dir.y : float.MaxValue;
+            float s = Mathf.Max(0f, Mathf.Min(sx, sy));
+            p2 = center + dir * s;
+        }
+
+        SetMarker(true);
+
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(markerCanvasRt, p2, null, out Vector2 local);
+        float bob = onScreen ? Mathf.Sin(Time.unscaledTime * 4f) * 8f : 0f;
+        markerRt.anchoredPosition = local + new Vector2(0f, bob);
+        markerArrow.rectTransform.localEulerAngles = new Vector3(0f, 0f, arrowAngle);
+        markerLabel.text = Mathf.RoundToInt(dist) + " m";
+    }
+
+    private void SetMarker(bool on)
+    {
+        if (markerRt != null && markerRt.gameObject.activeSelf != on)
+            markerRt.gameObject.SetActive(on);
+    }
+
+    private void BuildMarker()
+    {
+        var canvasGo = new GameObject("QuestMarkerCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+        markerCanvas = canvasGo.GetComponent<Canvas>();
+        markerCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        markerCanvas.sortingOrder = 48; // pod panelem úkolů (50)
+        var scaler = canvasGo.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920, 1080);
+        scaler.matchWidthOrHeight = 0.5f;
+        markerCanvasRt = canvasGo.GetComponent<RectTransform>();
+
+        var go = NewUI("Marker", canvasGo.transform);
+        markerRt = go.GetComponent<RectTransform>();
+        markerRt.anchorMin = markerRt.anchorMax = new Vector2(0.5f, 0.5f);
+        markerRt.pivot = new Vector2(0.5f, 0.5f);
+        markerRt.sizeDelta = new Vector2(200f, 130f);
+
+        // šipka nahoře (otáčí se, když je cíl mimo obraz)
+        markerArrow = Text(go.transform, "▼", 56, accentColor, FontStyles.Bold, TextAlignmentOptions.Center);
+        var arrowRt = markerArrow.rectTransform;
+        arrowRt.anchorMin = new Vector2(0f, 0.45f);
+        arrowRt.anchorMax = new Vector2(1f, 1f);
+        arrowRt.offsetMin = Vector2.zero;
+        arrowRt.offsetMax = Vector2.zero;
+        markerArrow.outlineWidth = 0.2f;
+        markerArrow.outlineColor = new Color32(0, 0, 0, 255);
+
+        // vzdálenost dole
+        markerLabel = Text(go.transform, "", 30, textColor, FontStyles.Bold, TextAlignmentOptions.Center);
+        var labelRt = markerLabel.rectTransform;
+        labelRt.anchorMin = new Vector2(0f, 0f);
+        labelRt.anchorMax = new Vector2(1f, 0.45f);
+        labelRt.offsetMin = Vector2.zero;
+        labelRt.offsetMax = Vector2.zero;
+        markerLabel.outlineWidth = 0.25f;
+        markerLabel.outlineColor = new Color32(0, 0, 0, 255);
+
+        go.SetActive(false);
     }
 
     // ============================================================ UI
@@ -308,7 +580,7 @@ public class QuestManager : MonoBehaviour
         panelRt.anchorMax = new Vector2(1f, 0f);
         panelRt.pivot = new Vector2(1f, 0f);
         panelRt.anchoredPosition = new Vector2(-48f, 48f);
-        panelRt.sizeDelta = new Vector2(420f, 280f);
+        panelRt.sizeDelta = new Vector2(420f, 380f);
 
         var panelImg = panel.AddComponent<Image>();
         panelImg.sprite = roundedSprite;
@@ -319,6 +591,7 @@ public class QuestManager : MonoBehaviour
         panelGroup = panel.AddComponent<CanvasGroup>();
         panelGroup.blocksRaycasts = false;
         panelGroup.interactable = false;
+        panelGroup.alpha = HudVisible ? 1f : 0f; // na začátku skryté
 
         var vlg = panel.AddComponent<VerticalLayoutGroup>();
         vlg.padding = new RectOffset(20, 20, 16, 14);
@@ -377,7 +650,7 @@ public class QuestManager : MonoBehaviour
         hintText = Text(panel.transform, "[Q] skrýt úkoly", 16, mutedColor, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
         hintText.gameObject.AddComponent<LayoutElement>().preferredHeight = 22;
 
-        // --- toast nahoře uprostřed ---
+        // --- toast nahoře uprostřed (toast zůstává vidět i při skrytém HUD) ---
         toastGo = NewUI("Toast", root.transform);
         var toastRt = toastGo.GetComponent<RectTransform>();
         toastRt.anchorMin = new Vector2(0.5f, 1f);

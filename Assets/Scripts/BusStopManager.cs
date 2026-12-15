@@ -760,9 +760,12 @@ public class BusStopManager : MonoBehaviour
         }
     }
 
+    int pendingBusZone = 1; // část města, do které bus právě jede
+
     void StartTravel(BusStopInfo info)
     {
         if (isTraveling || info == null || info.spawnPoint == null) return;
+        pendingBusZone = ZoneOf(info);
         StartCoroutine(TravelRoutine(info.spawnPoint, true));
     }
 
@@ -799,7 +802,11 @@ public class BusStopManager : MonoBehaviour
 
         if (playerController) playerController.enabled = true;
         Cursor.lockState = CursorLockMode.Locked;
-        if (byBus) QuestManager.Instance?.NotifyBus();
+        if (byBus)
+        {
+            QuestManager.Instance?.NotifyBus();
+            if (pendingBusZone == 2) QuestManager.Instance?.NotifyUnlockZone2();
+        }
         Cursor.visible = false;
         isTraveling = false;
     }

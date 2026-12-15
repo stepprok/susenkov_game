@@ -48,6 +48,7 @@ public class HUDManager : MonoBehaviour
     private RectTransform levelFill;
     private Image levelFillImage;
     private int lastProgressCount = -1, lastProgressGoal = -1;
+    private Canvas hudCanvas; // schovává se, dokud hráč neprodá ve stánku (QuestManager.HudVisible)
 
     private int lastCookieCap = -1;
     private int lastCookies = -1, lastLevelPct = -1;
@@ -62,6 +63,9 @@ public class HUDManager : MonoBehaviour
 
     private void Update()
     {
+        if (hudCanvas != null && hudCanvas.enabled != QuestManager.HudVisible)
+            hudCanvas.enabled = QuestManager.HudVisible;
+
         UpdateCookies();
         UpdateFactoryProgress();
         UpdateClock();
@@ -179,6 +183,7 @@ public class HUDManager : MonoBehaviour
         Canvas canvas = canvasGo.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = sortingOrder;
+        hudCanvas = canvas;
 
         CanvasScaler scaler = canvasGo.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
